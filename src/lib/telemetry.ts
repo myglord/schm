@@ -1,0 +1,52 @@
+import { seeded } from './utils'
+
+export type Vitals = {
+  t: number // epoch ms
+  temp: number // °C
+  heart: number // bpm
+  resp: number // breaths/min
+  rumination: number // min/hr
+  activity: number // motion index 0-100
+  humidity: number // %
+  ammonia: number // ppm
+  battery: number // %
+  signal: number // %
+}
+
+export type RiskBand = 'healthy' | 'watch' | 'high'
+
+export function riskBand(score: number): RiskBand {
+  if (score >= 68) return 'high'
+  if (score >= 38) return 'watch'
+  return 'healthy'
+}
+
+/** A realistic single vitals sample. `stress` (0..1) nudges toward FMD-like signature. */
+export function sampleVitals(seed: number, stress = 0): Vitals {
+  const r = seeded(seed)
+  const wobble = (base: number, amp: number) => base + (r() - 0.5) * amp
+  return {
+    t: Date.now(),
+    temp: +wobble(38.6 + stress * 1.9, 0.3).toFixed(2),
+    heart: Math.round(wobble(62 + stress * 26, 6)),
+    resp: Math.round(wobble(28 + stress * 16, 4)),
+    rumination: Math.round(wobble(32 - stress * 18, 5)),
+    activity: Math.round(wobble(58 - stress * 30, 12)),
+    humidity: Math.round(wobble(64, 8)),
+    ammonia: +wobble(11 + stress * 9, 3).toFixed(1),
+    battery: Math.round(wobble(84, 4)),
+    signal: Math.round(wobble(92 - stress * 20, 6)),
+  }
+}
+
+/** Composite risk score 0..100 derived from a vitals reading. */
+export function riskScore(v: Vitals): number {
+  const tempF = Math.max(0, (v.temp - 38.8) / 1.8) // fever
+  const hrF = Math.max(0, (v.heart - 72) / 30)
+  const respF = Math.max(0, (v.resp - 32) / 16)
+  const rumF = Math.max(0, (30 - v.rumination) / 22) // drop in rumination
+  const actF = Math.max(0, (55 - v.activity) / 45) // lethargy
+  const raw =
+    tempF * 0.34 + hrF * 0.22 + respF * 0.16 + rumF * 0.16 + actF * 0.12
+  return Math.round(Math.min(1, raw) * 100)
+}
