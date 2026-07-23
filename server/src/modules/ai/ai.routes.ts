@@ -7,9 +7,28 @@ import { requireAuth, requireSurface, scopedFarmId } from '../../http/middleware
 import { notFound } from '../../http/errors.js'
 import { classifyReading, explain, anomalyScore, modelInfo } from './model.js'
 import { riskScore, riskBand, type Vitals } from '../../domain/telemetry.js'
+import { runAgent, type AgentTurn } from './agent.js'
 
 export const aiRouter = Router()
 aiRouter.use(requireAuth, requireSurface('ai'))
+
+// POST /ai/agent — the herd copilot. Grounded, tool-using agent over farm data.
+const agentSchema = z.object({
+  messages: z
+    .array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().min(1).max(2000) }))
+    .min(1)
+    .max(20),
+})
+aiRouter.post(
+  '/agent',
+  validate({ body: agentSchema }),
+  asyncHandler(async (req, res) => {
+    const farmId = scopedFarmId(req)
+    const { messages } = req.body as { messages: AgentTurn[] }
+    const result = await runAgent(farmId, messages)
+    res.json(result)
+  }),
+)
 
 // GET /ai/model — model metadata + evaluation metrics.
 aiRouter.get(

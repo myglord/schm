@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { authRouter } from './modules/auth/auth.routes.js'
 import { usersRouter } from './modules/users/users.routes.js'
+import { farmsRouter } from './modules/farms/farms.routes.js'
 import { animalsRouter } from './modules/animals/animals.routes.js'
 import { vitalsRouter } from './modules/vitals/vitals.routes.js'
 import { alertsRouter } from './modules/alerts/alerts.routes.js'
@@ -26,6 +27,7 @@ apiRouter.get('/', (_req, res) => {
 
 apiRouter.use('/auth', authRouter) // Phase 2
 apiRouter.use('/users', usersRouter) // Phase 2
+apiRouter.use('/farms', farmsRouter) // Phase 2
 apiRouter.use('/animals', animalsRouter) // Phase 3
 apiRouter.use('/vitals', vitalsRouter) // Phase 3
 apiRouter.use('/alerts', alertsRouter) // Phase 3

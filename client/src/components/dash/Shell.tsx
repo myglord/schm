@@ -26,10 +26,11 @@ const NAV = [
   { to: '/dashboard/animals', surface: 'animals', label: 'Animals', icon: Beef },
   { to: '/dashboard/alerts', surface: 'alerts', label: 'Alerts', icon: Siren },
   { to: '/dashboard/twin', surface: 'twin', label: 'Digital Twin', icon: Boxes },
-  { to: '/dashboard/ai', surface: 'ai', label: 'AI Lab', icon: BrainCircuit, soon: true },
-  { to: '/dashboard/reports', surface: 'reports', label: 'Reports', icon: FileBarChart, soon: true },
-  { to: '/dashboard/billing', surface: 'billing', label: 'Billing', icon: CreditCard, soon: true },
-  { to: '/dashboard/settings', surface: 'settings', label: 'Settings', icon: Settings, soon: true },
+  { to: '/dashboard/ai', surface: 'ai', label: 'AI Lab', icon: BrainCircuit },
+  { to: '/dashboard/reports', surface: 'reports', label: 'Reports', icon: FileBarChart },
+  { to: '/dashboard/billing', surface: 'billing', label: 'Billing', icon: CreditCard },
+  { to: '/dashboard/settings', surface: 'settings', label: 'Settings', icon: Settings },
+  { to: '/dashboard/admin', surface: 'admin', label: 'Admin', icon: ShieldCheck },
 ]
 
 export function Protected({ children }: { children: React.ReactNode }) {
@@ -74,11 +75,6 @@ export default function Shell() {
             >
               <n.icon className="h-4 w-4" />
               {n.label}
-              {n.soon && (
-                <span className="ml-auto rounded-full border border-line px-1.5 py-0.5 font-mono text-[9px] uppercase text-muted">
-                  soon
-                </span>
-              )}
             </NavLink>
           ))}
         </nav>

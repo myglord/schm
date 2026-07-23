@@ -182,6 +182,34 @@ export async function logout(refreshToken: string): Promise<void> {
     })
 }
 
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({ where: { id: userId } })
+  if (!user) throw badRequest('User no longer exists')
+  if (!user.passwordHash) {
+    // OAuth-only account setting a password for the first time.
+    await prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await bcrypt.hash(newPassword, 10) },
+    })
+    return
+  }
+  const ok = await bcrypt.compare(currentPassword, user.passwordHash)
+  if (!ok) throw unauthorized('Current password is incorrect')
+  await prisma.user.update({
+    where: { id: userId },
+    data: { passwordHash: await bcrypt.hash(newPassword, 10) },
+  })
+  // Revoke all other sessions after a password change.
+  await prisma.refreshToken.updateMany({
+    where: { userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
+}
+
 export async function me(userId: string): Promise<PublicUser> {
   const user = await prisma.user.findUnique({
     where: { id: userId },

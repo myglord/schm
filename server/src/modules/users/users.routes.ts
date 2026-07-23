@@ -21,6 +21,25 @@ const publicSelect = {
   farmId: true,
 } as const
 
+// Update the caller's own profile (name / avatar).
+usersRouter.patch(
+  '/me',
+  validate({
+    body: z.object({
+      name: z.string().trim().min(1).max(80).optional(),
+      avatarUrl: z.string().url().max(500).nullable().optional(),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    const user = await prisma.user.update({
+      where: { id: req.auth!.sub },
+      data: req.body,
+      select: publicSelect,
+    })
+    res.json({ user })
+  }),
+)
+
 // List teammates in the caller's farm.
 usersRouter.get(
   '/',

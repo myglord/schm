@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { z } from 'zod'
 import rateLimit from 'express-rate-limit'
 import { asyncHandler } from '../../http/async.js'
 import { validate } from '../../http/middleware/validate.js'
@@ -83,5 +84,20 @@ authRouter.get(
   asyncHandler(async (req, res) => {
     const user = await service.me(req.auth!.sub)
     res.json({ user })
+  }),
+)
+
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  validate({
+    body: z.object({
+      currentPassword: z.string().default(''),
+      newPassword: z.string().min(6, 'New password must be at least 6 characters'),
+    }),
+  }),
+  asyncHandler(async (req, res) => {
+    await service.changePassword(req.auth!.sub, req.body.currentPassword, req.body.newPassword)
+    res.status(204).end()
   }),
 )

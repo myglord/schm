@@ -11,6 +11,12 @@ import Overview from '@/pages/app/Overview'
 import Animals from '@/pages/app/Animals'
 import AnimalDetail from '@/pages/app/AnimalDetail'
 import Alerts from '@/pages/app/Alerts'
+import AILab from '@/pages/app/AILab'
+import Reports from '@/pages/app/Reports'
+import Billing from '@/pages/app/Billing'
+import Settings from '@/pages/app/Settings'
+import Admin from '@/pages/app/Admin'
+import Pricing from '@/pages/Pricing'
 import VitalWave from '@/components/viz/VitalWave'
 
 // Three.js is heavy — only pull it in on the twin route.
@@ -69,22 +75,11 @@ export default function App() {
               </Suspense>
             }
           />
-          <Route
-            path="ai"
-            element={<SoonPanel title="AI Lab" blurb="LSTM & Isolation-Forest explainability, SHAP, ROC and the confusion matrix land here next." />}
-          />
-          <Route
-            path="reports"
-            element={<SoonPanel title="Reports" blurb="Weekly, monthly, health, disease and economic reports — exportable to PDF, CSV and Excel." />}
-          />
-          <Route
-            path="billing"
-            element={<SoonPanel title="Billing" blurb="Invoices, subscription status and the upgrade workflow in ₹ with UPI/Razorpay." />}
-          />
-          <Route
-            path="settings"
-            element={<SoonPanel title="Settings" blurb="Profile, farm, sensor configuration, notifications, security and API keys." />}
-          />
+          <Route path="ai" element={<AILab />} />
+          <Route path="reports" element={<Reports />} />
+          <Route path="billing" element={<Billing />} />
+          <Route path="settings" element={<Settings />} />
+          <Route path="admin" element={<Admin />} />
         </Route>
 
         {/* marketing app links still being built */}
@@ -98,16 +93,7 @@ export default function App() {
             />
           }
         />
-        <Route
-          path="/pricing"
-          element={
-            <Placeholder
-              title="Plans & feature comparison"
-              blurb="The full comparison table and upgrade workflow live here."
-              tone="vital"
-            />
-          }
-        />
+        <Route path="/pricing" element={<Pricing />} />
         <Route
           path="/checkout"
           element={
@@ -130,20 +116,5 @@ export default function App() {
         />
       </Routes>
     </>
-  )
-}
-
-function SoonPanel({ title, blurb }: { title: string; blurb: string }) {
-  return (
-    <div className="glass grid min-h-[60vh] place-items-center rounded-3xl p-10 text-center">
-      <div className="max-w-md">
-        <p className="eyebrow mb-3">Console module</p>
-        <h1 className="font-display text-3xl font-semibold text-bone">{title}</h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted">{blurb}</p>
-        <span className="mt-6 inline-block rounded-full border border-line px-3 py-1.5 font-mono text-[10px] uppercase tracking-wide text-muted">
-          In build
-        </span>
-      </div>
-    </div>
   )
 }
