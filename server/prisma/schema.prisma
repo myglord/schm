@@ -1,0 +1,334 @@
+// SCHM — Smart Cattle Health Monitoring
+// Postgres schema. Mirrors the frontend domain (users/roles, farms, animals,
+// vitals telemetry, alerts, plans/billing) so the React app can swap its mock
+// stores for real API calls with no shape changes.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Auth & tenancy
+// ---------------------------------------------------------------------------
+
+enum Role {
+  super_admin
+  farm_owner
+  veterinarian
+  farm_staff
+  researcher
+}
+
+model Farm {
+  id        String   @id @default(cuid())
+  name      String
+  location  String?
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users        User[]
+  animals      Animal[]
+  alerts       Alert[]
+  devices      Device[]
+  subscription Subscription?
+  invoices     Invoice[]
+  reports      Report[]
+
+  @@map("farms")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String?  // null for pure-OAuth accounts
+  role         Role     @default(farm_owner)
+  avatarUrl    String?
+  provider     String   @default("password") // password | google
+  emailVerified Boolean @default(false)
+  lastLoginAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  farmId String
+  farm   Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  refreshTokens RefreshToken[]
+  caseNotes     CaseNote[]
+  acknowledged  Alert[]        @relation("AlertAckBy")
+
+  @@index([farmId])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime @default(now())
+  userAgent String?
+  ip        String?
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Herd
+// ---------------------------------------------------------------------------
+
+enum Barn {
+  Barn_A  @map("Barn A")
+  Barn_B  @map("Barn B")
+  Pasture
+}
+
+enum RiskBand {
+  healthy
+  watch
+  high
+}
+
+model Animal {
+  id         String   @id // e.g. "A-2207" (farm-scoped tag)
+  farmId     String
+  farm       Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  name       String
+  breed      String
+  ageMonths  Int
+  barn       Barn
+  posX       Float    @default(0) // metres, digital twin
+  posZ       Float    @default(0)
+  stress     Float    @default(0.06) // hidden 0..1 simulation driver
+  vaccinated DateTime?
+  active     Boolean  @default(true)
+
+  // denormalised latest reading for fast list/overview queries
+  risk       Int      @default(0)
+  band       RiskBand @default(healthy)
+  lastTemp   Float?
+  lastHeart  Int?
+  lastSeenAt DateTime?
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  vitals    Vitals[]
+  alerts    Alert[]
+  caseNotes CaseNote[]
+  device    Device?
+
+  @@index([farmId])
+  @@index([farmId, band])
+  @@map("animals")
+}
+
+// ---------------------------------------------------------------------------
+// IoT devices (sensor collars / ear-tags)
+// ---------------------------------------------------------------------------
+
+enum DeviceType {
+  collar
+  ear_tag
+  bolus
+}
+
+enum DeviceStatus {
+  online
+  offline
+  provisioned
+}
+
+model Device {
+  id         String       @id // e.g. "DEV-A-2200"
+  farmId     String
+  farm       Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  animalId   String?      @unique
+  animal     Animal?      @relation(fields: [animalId], references: [id], onDelete: SetNull)
+
+  type       DeviceType   @default(collar)
+  status     DeviceStatus @default(provisioned)
+  // SHA-256 of the device API key — plaintext is shown once at provisioning.
+  keyHash    String       @unique
+  firmware   String       @default("1.4.2")
+  battery    Int          @default(100)
+  signal     Int          @default(100)
+  lastSeenAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([farmId])
+  @@map("devices")
+}
+
+model Vitals {
+  id         BigInt   @id @default(autoincrement())
+  animalId   String
+  animal     Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  t          DateTime @default(now())
+
+  temp       Float
+  heart      Int
+  resp       Int
+  rumination Int
+  activity   Int
+  humidity   Int
+  ammonia    Float
+  battery    Int
+  signal     Int
+  risk       Int
+
+  @@index([animalId, t])
+  @@map("vitals")
+}
+
+// ---------------------------------------------------------------------------
+// Alerts & clinical notes
+// ---------------------------------------------------------------------------
+
+enum AlertKind {
+  fmd_risk
+  sensor_offline
+  geofence
+  vet_note
+}
+
+enum Severity {
+  high
+  watch
+  info
+}
+
+model Alert {
+  id       String    @id @default(cuid())
+  farmId   String
+  farm     Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  animalId String?
+  animal   Animal?   @relation(fields: [animalId], references: [id], onDelete: SetNull)
+
+  kind     AlertKind
+  severity Severity
+  title    String
+  body     String
+  read     Boolean   @default(false)
+  ackById  String?
+  ackBy    User?     @relation("AlertAckBy", fields: [ackById], references: [id], onDelete: SetNull)
+  ackAt    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([farmId, createdAt])
+  @@index([farmId, read])
+  @@map("alerts")
+}
+
+model CaseNote {
+  id       String   @id @default(cuid())
+  animalId String
+  animal   Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  authorId String
+  author   User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body     String
+  createdAt DateTime @default(now())
+
+  @@index([animalId])
+  @@map("case_notes")
+}
+
+// ---------------------------------------------------------------------------
+// Billing
+// ---------------------------------------------------------------------------
+
+enum PlanId {
+  starter
+  professional
+  enterprise
+}
+
+enum BillingCycle {
+  monthly
+  yearly
+}
+
+enum SubStatus {
+  trialing
+  active
+  past_due
+  canceled
+}
+
+model Subscription {
+  id        String       @id @default(cuid())
+  farmId    String       @unique
+  farm      Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plan      PlanId       @default(starter)
+  cycle     BillingCycle @default(monthly)
+  status    SubStatus    @default(trialing)
+  seats     Int          @default(2)
+  currentPeriodEnd DateTime?
+  gatewayCustomerId String?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@map("subscriptions")
+}
+
+enum InvoiceStatus {
+  paid
+  open
+  void
+}
+
+model Invoice {
+  id        String        @id @default(cuid())
+  farmId    String
+  farm      Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  number    String        @unique
+  plan      PlanId
+  cycle     BillingCycle
+  amount    Int           // in paise (INR minor units)
+  currency  String        @default("INR")
+  status    InvoiceStatus @default(open)
+  gatewayRef String?
+  issuedAt  DateTime      @default(now())
+  paidAt    DateTime?
+
+  @@index([farmId, issuedAt])
+  @@map("invoices")
+}
+
+// ---------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------
+
+enum ReportKind {
+  weekly
+  monthly
+  health
+  disease
+  economic
+}
+
+model Report {
+  id        String     @id @default(cuid())
+  farmId    String
+  farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  kind      ReportKind
+  title     String
+  periodStart DateTime
+  periodEnd   DateTime
+  payload   Json       // computed metrics snapshot
+  createdAt DateTime   @default(now())
+
+  @@index([farmId, createdAt])
+  @@map("reports")
+}

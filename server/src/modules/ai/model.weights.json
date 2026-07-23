@@ -1,0 +1,45 @@
+{
+  "version": "lr-2026-07-23",
+  "trainedAt": "2026-07-23T06:04:53.871Z",
+  "featureOrder": [
+    "temp",
+    "heart",
+    "resp",
+    "rumination"
+  ],
+  "mean": [
+    39.10578301812413,
+    74.72770641731088,
+    30.793516151862875,
+    14.676880927992883
+  ],
+  "std": [
+    1.0251956082256461,
+    15.839667857043837,
+    8.518159530808164,
+    7.292550330758072
+  ],
+  "weights": [
+    1.4728093687813884,
+    1.4863380320233777,
+    1.8970483413718797,
+    -2.212049803951843
+  ],
+  "bias": 0.2467419455690266,
+  "threshold": 0.5,
+  "metrics": {
+    "accuracy": 0.9548,
+    "precision": 0.9599,
+    "recall": 0.9514,
+    "f1": 0.9556,
+    "rocAuc": 0.9925,
+    "confusion": {
+      "tp": 2918,
+      "tn": 2811,
+      "fp": 122,
+      "fn": 149
+    },
+    "testSize": 6000
+  },
+  "provenance": "Negatives: 15k real Kaggle healthy rows. Positives: real baselines + FMD prodrome (anchored to small-dataset FMD 40.1°C/90bpm)."
+}

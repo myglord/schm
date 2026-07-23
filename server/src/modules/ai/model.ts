@@ -1,0 +1,161 @@
+import { readFileSync, existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+import type { Vitals } from '../../domain/telemetry.js'
+
+/**
+ * FMD / disease-risk classifier.
+ *
+ * A logistic-regression model trained offline on the public cattle dataset
+ * (see `scripts/train.ts`, Phase 5) and serialised to `model.weights.json`.
+ * Feature order and standardisation must match the training script exactly.
+ *
+ * If no trained weights are present yet, we fall back to a calibrated heuristic
+ * so the pipeline still returns sensible probabilities.
+ */
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
+const WEIGHTS_PATH = join(__dirname, 'model.weights.json')
+
+// Features shared by BOTH the training data (Kaggle 250k healthy baselines +
+// the small dataset's real FMD fever readings) AND live collar telemetry. These
+// four are the physiological FMD prodrome signals.
+export const FEATURES = ['temp', 'heart', 'resp', 'rumination'] as const
+export type FeatureName = (typeof FEATURES)[number]
+
+export type ModelWeights = {
+  version: string
+  trainedAt: string
+  featureOrder: FeatureName[]
+  mean: number[] // per-feature standardisation
+  std: number[]
+  weights: number[] // logistic-regression coefficients
+  bias: number
+  threshold: number // decision threshold on probability
+  metrics?: Record<string, number>
+}
+
+let cached: ModelWeights | null | undefined
+
+function loadWeights(): ModelWeights | null {
+  if (cached !== undefined) return cached
+  try {
+    if (existsSync(WEIGHTS_PATH)) {
+      cached = JSON.parse(readFileSync(WEIGHTS_PATH, 'utf8')) as ModelWeights
+    } else {
+      cached = null
+    }
+  } catch {
+    cached = null
+  }
+  return cached
+}
+
+/** Reset the weights cache (used by the trainer after writing new weights). */
+export function reloadModel() {
+  cached = undefined
+}
+
+export function extractFeatures(v: Vitals): number[] {
+  return [v.temp, v.heart, v.resp, v.rumination]
+}
+
+const sigmoid = (z: number) => 1 / (1 + Math.exp(-z))
+
+export type Classification = {
+  label: 'healthy' | 'at_risk'
+  probability: number // P(disease/at-risk) 0..1
+  source: 'model' | 'heuristic'
+  modelVersion: string
+}
+
+/** Heuristic fallback — a smooth logistic over the dominant FMD signals. */
+function heuristic(v: Vitals): number {
+  const z =
+    -9.5 +
+    1.9 * (v.temp - 38.8) +
+    0.05 * (v.heart - 70) +
+    0.06 * (v.resp - 30) +
+    -0.08 * (v.rumination - 30)
+  return sigmoid(z)
+}
+
+export function classifyReading(v: Vitals): Classification {
+  const w = loadWeights()
+  if (!w) {
+    const p = heuristic(v)
+    return {
+      label: p >= 0.5 ? 'at_risk' : 'healthy',
+      probability: +p.toFixed(4),
+      source: 'heuristic',
+      modelVersion: 'heuristic-1',
+    }
+  }
+  const feats = extractFeatures(v)
+  let z = w.bias
+  for (let i = 0; i < w.weights.length; i++) {
+    const standardised = (feats[i] - w.mean[i]) / (w.std[i] || 1)
+    z += w.weights[i] * standardised
+  }
+  const p = sigmoid(z)
+  return {
+    label: p >= w.threshold ? 'at_risk' : 'healthy',
+    probability: +p.toFixed(4),
+    source: 'model',
+    modelVersion: w.version,
+  }
+}
+
+/**
+ * Per-feature contribution to the log-odds (a lightweight SHAP-style
+ * explanation): weight × standardised feature value. Positive pushes toward
+ * "at_risk". Returns contributions sorted by magnitude.
+ */
+export function explain(v: Vitals) {
+  const w = loadWeights()
+  const feats = extractFeatures(v)
+  if (!w) {
+    return {
+      source: 'heuristic' as const,
+      baseline: -9.5,
+      contributions: FEATURES.map((name, i) => ({ feature: name, value: feats[i], contribution: 0 })),
+    }
+  }
+  const contributions = FEATURES.map((name, i) => {
+    const standardised = (feats[i] - w.mean[i]) / (w.std[i] || 1)
+    return { feature: name, value: feats[i], contribution: +(w.weights[i] * standardised).toFixed(4) }
+  })
+  contributions.sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution))
+  return { source: 'model' as const, baseline: +w.bias.toFixed(4), contributions }
+}
+
+/**
+ * Anomaly score — mean squared z-distance of the reading from the healthy
+ * training distribution (an Isolation-Forest-style novelty proxy). >~2 is
+ * unusual, >~4 is a strong outlier.
+ */
+export function anomalyScore(v: Vitals): number {
+  const w = loadWeights()
+  const feats = extractFeatures(v)
+  if (!w) return 0
+  let sum = 0
+  for (let i = 0; i < feats.length; i++) {
+    const z = (feats[i] - w.mean[i]) / (w.std[i] || 1)
+    sum += z * z
+  }
+  return +Math.sqrt(sum / feats.length).toFixed(3)
+}
+
+export function modelInfo() {
+  const w = loadWeights()
+  if (!w) return { trained: false, version: 'heuristic-1', source: 'heuristic' as const }
+  return {
+    trained: true,
+    version: w.version,
+    trainedAt: w.trainedAt,
+    features: w.featureOrder,
+    threshold: w.threshold,
+    metrics: w.metrics ?? {},
+    source: 'model' as const,
+  }
+}

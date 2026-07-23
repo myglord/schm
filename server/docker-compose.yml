@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: schm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: schm
+      POSTGRES_PASSWORD: schm
+      POSTGRES_DB: schm
+    ports:
+      # host 5433 -> container 5432, to avoid clashing with a local Postgres
+      - "5433:5432"
+    volumes:
+      - schm-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U schm -d schm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  schm-pgdata:

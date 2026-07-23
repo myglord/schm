@@ -1,0 +1,18 @@
+# dependencies
+**/node_modules
+
+# build output
+client/dist
+server/dist
+**/*.tsbuildinfo
+
+# env
+**/.env
+**/.env.local
+
+# logs / os
+*.log
+.DS_Store
+
+# generated device keys
+server/prisma/data/devices.keys.json
