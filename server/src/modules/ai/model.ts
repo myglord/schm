@@ -69,14 +69,30 @@ export type Classification = {
   modelVersion: string
 }
 
-/** Heuristic fallback — a smooth logistic over the dominant FMD signals. */
+/**
+ * Heuristic fallback — a smooth logistic over the dominant FMD signals, used
+ * only when no trained `model.weights.json` is present.
+ *
+ * The coefficients are not hand-tuned: they are the trained logistic-regression
+ * weights algebraically de-standardised into raw units (wᵢ / stdᵢ) and
+ * re-centred on the healthy baseline medians of the training data
+ * (`prisma/data/cattle_health_baseline.csv`: 38.5 °C, 65 bpm, 25 breaths/min,
+ * rumination 20). That keeps the fallback in agreement with the model instead
+ * of contradicting it — an important property, because this path fails silently.
+ *
+ * Re-derive after retraining with, using model.weights.json:
+ *   perUnit[i] = weights[i] / std[i]
+ *   intercept  = bias - Σ weights[i]·mean[i]/std[i] + Σ perUnit[i]·BASELINE[i]
+ */
+const HEURISTIC_BASELINE = { temp: 38.5, heart: 65, resp: 25, rumination: 20 }
+
 function heuristic(v: Vitals): number {
   const z =
-    -9.5 +
-    1.9 * (v.temp - 38.8) +
-    0.05 * (v.heart - 70) +
-    0.06 * (v.resp - 30) +
-    -0.08 * (v.rumination - 30)
+    -3.5866 +
+    3.2366 * (v.temp - HEURISTIC_BASELINE.temp) +
+    0.0507 * (v.heart - HEURISTIC_BASELINE.heart) +
+    0.0409 * (v.resp - HEURISTIC_BASELINE.resp) +
+    -0.102 * (v.rumination - HEURISTIC_BASELINE.rumination)
   return sigmoid(z)
 }
 
@@ -117,7 +133,7 @@ export function explain(v: Vitals) {
   if (!w) {
     return {
       source: 'heuristic' as const,
-      baseline: -9.5,
+      baseline: -3.5866,
       contributions: FEATURES.map((name, i) => ({ feature: name, value: feats[i], contribution: 0 })),
     }
   }

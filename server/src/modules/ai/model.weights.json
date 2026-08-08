@@ -1,6 +1,6 @@
 {
-  "version": "lr-2026-07-23",
-  "trainedAt": "2026-07-23T06:04:53.871Z",
+  "version": "lr-2026-07-29",
+  "trainedAt": "2026-07-29T04:55:48.588Z",
   "featureOrder": [
     "temp",
     "heart",
@@ -8,38 +8,39 @@
     "rumination"
   ],
   "mean": [
-    39.10578301812413,
-    74.72770641731088,
-    30.793516151862875,
-    14.676880927992883
+    39.341842488024355,
+    71.24615905126092,
+    26.21956320723881,
+    16.957140492486623
   ],
   "std": [
-    1.0251956082256461,
-    15.839667857043837,
-    8.518159530808164,
-    7.292550330758072
+    1.081630686300206,
+    14.493847026262506,
+    6.297263850440756,
+    5.88869272936539
   ],
   "weights": [
-    1.4728093687813884,
-    1.4863380320233777,
-    1.8970483413718797,
-    -2.212049803951843
+    3.500797615144778,
+    0.7343707564821164,
+    0.25766800553067026,
+    -0.6008205391720949
   ],
-  "bias": 0.2467419455690266,
+  "bias": -0.18506862748225222,
   "threshold": 0.5,
   "metrics": {
-    "accuracy": 0.9548,
-    "precision": 0.9599,
-    "recall": 0.9514,
-    "f1": 0.9556,
-    "rocAuc": 0.9925,
+    "accuracy": 0.9225,
+    "precision": 0.9141,
+    "recall": 0.9364,
+    "f1": 0.9251,
+    "rocAuc": 0.9774,
     "confusion": {
-      "tp": 2918,
-      "tn": 2811,
-      "fp": 122,
-      "fn": 149
+      "tp": 2872,
+      "tn": 2663,
+      "fp": 270,
+      "fn": 195
     },
     "testSize": 6000
   },
-  "provenance": "Negatives: 15k real Kaggle healthy rows. Positives: real baselines + FMD prodrome (anchored to small-dataset FMD 40.1°C/90bpm)."
+  "provenance": "Negatives: 15k real Kaggle healthy rows. Positives: SYNTHESISED from those baselines using a literature-parameterised FMD prodrome (pyrexia 39.4-41.0 C [PMC7183469, Merck, NADIS]; rumination -60.91% [PMC9503682]; dHR 7.2 bpm/C and dRR 1.4/C [Liebermeister, human data]). Metrics below measure separability of real-healthy vs simulated-febrile rows and are NOT a clinical validation of FMD detection.",
+  "syntheticPositives": true
 }

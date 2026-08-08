@@ -40,7 +40,8 @@ function sample(stress: number, rng: () => number) {
     temp: +wobble(38.6 + stress * 1.9, 0.3).toFixed(2),
     heart: Math.round(wobble(62 + stress * 26, 6)),
     resp: Math.round(wobble(28 + stress * 16, 4)),
-    rumination: Math.max(0, Math.round(wobble(32 - stress * 18, 5))),
+    // Healthy 25.70 ± 2.02 min/hr, -60.91 % at full prodrome (PMC9503682).
+    rumination: Math.max(0, Math.round(wobble(25.7 - stress * 15.66, 7))),
     activity: Math.max(0, Math.round(wobble(58 - stress * 30, 12))),
     humidity: Math.round(wobble(64, 8)),
     ammonia: +wobble(11 + stress * 9, 3).toFixed(1),

@@ -5,11 +5,39 @@
  *   • Negatives — 15,000 real healthy rows sampled from the Kaggle "Global
  *     Cattle Disease Detection" dataset (prisma/data/cattle_health_baseline.csv):
  *     real temp / heart / resp / rumination baselines.
- *   • Positives — the same real biometric baselines with the true FMD prodrome
+ *   • Positives — the same real biometric baselines with the FMD prodrome
  *     signature applied (fever, tachycardia, raised respiration, rumination
- *     collapse). The signature magnitude is anchored to the real FMD readings in
- *     the small public dataset (Foot-and-Mouth rows at ~40.1 °C, 90 bpm vs a
- *     38.5 °C / 65 bpm healthy mean — i.e. +1.6 °C, +25 bpm).
+ *     collapse). The signature is parameterised entirely from published
+ *     veterinary/clinical literature; see CITATIONS below and `toDiseased()`.
+ *
+ * ⚠ HONEST LIMITATION — READ BEFORE QUOTING THE METRICS.
+ * No public dataset of FMD-labelled cattle VITALS exists (the open FMD cattle
+ * datasets, e.g. Zenodo 7779246, are lesion IMAGES). The positive class here is
+ * therefore SYNTHESISED, and the reported accuracy/ROC-AUC measure how well the
+ * model separates real healthy rows from literature-parameterised febrile rows —
+ * NOT validated clinical FMD detection performance. Grounding the constants in
+ * cited sources makes the simulation defensible; it does not make the metrics a
+ * clinical validation. Any external claim must carry this caveat.
+ *
+ * CITATIONS
+ *   [1] Ranjan et al., "Hematological and serum biochemical profile in cattle
+ *       experimentally infected with FMD virus" — PMC7183469. n=12 cattle;
+ *       pyrexia >103 °F (39.4 °C) onset day 2, peak day 2–3, subsiding by day 5.
+ *   [2] Merck Veterinary Manual, "Foot-and-Mouth Disease in Animals" — fever
+ *       ~40 °C (104 °F); incubation 2–14 days in cattle.
+ *   [3] Business Queensland / NADIS FMD clinical signs — pyrexia up to 41 °C.
+ *   [4] Džermeikaitė et al. 2022, Animals — PMC9503682. n=20 cows. Healthy
+ *       rumination 25.70 ± 2.02 MIN/HR (this codebase's unit); −60.91 % over the
+ *       4 days before diagnosis. Used for RUMINATION_DROP_FRAC.
+ *   [5] Liebermeister's rule / acute-admission cohort: ΔHR ≈ 7.2 bpm per °C,
+ *       ΔRR ≈ 1.4 breaths/min per °C.
+ *       CAVEAT: these coefficients are HUMAN clinical data. No cattle-specific
+ *       quantified ΔHR/ΔRR per °C for FMD was found — the FMD cardiac literature
+ *       (e.g. PMC11069542, calf myocarditis) reports tachycardia/tachypnoea only
+ *       qualitatively. Treat these two coefficients as documented assumptions.
+ *       The previous hand-picked values (+25 bpm at +1.6 °C ≈ 15.6 bpm/°C) were
+ *       ~2× this coupling, which inflated class separability and hence the
+ *       headline metrics.
  *
  * Why not train directly on the Kaggle Disease_Status label? Its vitals are
  * non-separating (every disease sits at ~38.5 °C — the label is driven by
@@ -59,14 +87,36 @@ function loadBaseline(): number[][] {
   return rows
 }
 
-/** Apply the FMD prodrome signature (real-anchored deltas) to a healthy row. */
+/**
+ * FMD prodrome signature — every constant below is taken from published
+ * veterinary/clinical literature rather than chosen by hand. See CITATIONS.
+ *
+ * Fever is modelled as an ABSOLUTE target temperature, not an additive delta:
+ * a febrile animal converges on ~40 °C regardless of whether its own baseline
+ * was 38.2 or 38.8 °C, which is what the clinical descriptions actually report.
+ * Heart and respiratory rate are then derived FROM that temperature rise via
+ * published fever-coupling coefficients, so the three signals stay physio-
+ * logically consistent instead of being three independent invented offsets.
+ */
+const FEVER_ONSET_C = 39.4 // pyrexia threshold, 103 °F — Ranjan et al. 2016 (PMC7183469)
+const FEVER_PEAK_C = 41.0 // upper FMD pyrexia — Merck Vet Manual (~40 °C), Business Queensland / NADIS (to 41 °C)
+const HR_BPM_PER_DEG_C = 7.2 // Liebermeister coupling ΔHR/°C — human clinical data (see CITATIONS caveat)
+const RR_BPM_PER_DEG_C = 1.4 // ΔRR/°C, same source
+const RUMINATION_DROP_FRAC = 0.609 // −60.91 % over the 4 days pre-diagnosis — Džermeikaitė et al. 2022 (PMC9503682)
+
+/** Apply the literature-grounded FMD prodrome signature to a healthy row. */
 function toDiseased(base: number[]): number[] {
-  const severity = 0.55 + rng() * 0.45 // partial → full prodrome
+  // severity 0 → just-crossing pyrexia threshold; 1 → peak FMD fever.
+  const severity = rng()
+  const targetTemp = FEVER_ONSET_C + severity * (FEVER_PEAK_C - FEVER_ONSET_C)
+  const dT = Math.max(0, targetTemp - base[0]) // this animal's own fever rise
   return [
-    base[0] + severity * 1.6 + gauss(0.15), // temp: +1.6 °C at full (→ ~40.1)
-    base[1] + severity * 25 + gauss(3), // heart: +25 bpm (→ ~90)
-    base[2] + severity * 15 + gauss(2), // resp: +15 breaths/min
-    Math.max(2, base[3] - severity * 14 + gauss(1.5)), // rumination collapse
+    base[0] + dT + gauss(0.15),
+    base[1] + HR_BPM_PER_DEG_C * dT + gauss(3),
+    base[2] + RR_BPM_PER_DEG_C * dT + gauss(2),
+    // Rumination falls proportionally, not by a fixed offset — the published
+    // figure is a percentage decrease from each animal's own baseline.
+    Math.max(2, base[3] * (1 - RUMINATION_DROP_FRAC * severity) + gauss(1.5)),
   ]
 }
 
@@ -193,7 +243,10 @@ function main() {
     threshold,
     metrics,
     provenance:
-      'Negatives: 15k real Kaggle healthy rows. Positives: real baselines + FMD prodrome (anchored to small-dataset FMD 40.1°C/90bpm).',
+      'Negatives: 15k real Kaggle healthy rows. Positives: SYNTHESISED from those baselines using a literature-parameterised FMD prodrome ' +
+      '(pyrexia 39.4-41.0 C [PMC7183469, Merck, NADIS]; rumination -60.91% [PMC9503682]; dHR 7.2 bpm/C and dRR 1.4/C [Liebermeister, human data]). ' +
+      'Metrics below measure separability of real-healthy vs simulated-febrile rows and are NOT a clinical validation of FMD detection.',
+    syntheticPositives: true,
   }
   writeFileSync(OUT, JSON.stringify(weights, null, 2))
 

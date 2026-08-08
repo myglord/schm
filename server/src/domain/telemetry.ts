@@ -48,7 +48,10 @@ export function sampleVitals(seed: number, stress = 0): Vitals {
     temp: +wobble(38.6 + stress * 1.9, 0.3).toFixed(2),
     heart: Math.round(wobble(62 + stress * 26, 6)),
     resp: Math.round(wobble(28 + stress * 16, 4)),
-    rumination: Math.round(wobble(32 - stress * 18, 5)),
+    // Healthy 25.70 ± 2.02 min/hr, falling 60.91 % at full prodrome → 10.04
+    // (Džermeikaitė et al. 2022, PMC9503682). Amplitude 7 reproduces the
+    // published SD, since a uniform ±3.5 has SD 7/√12 = 2.02.
+    rumination: Math.round(wobble(25.7 - stress * 15.66, 7)),
     activity: Math.round(wobble(58 - stress * 30, 12)),
     humidity: Math.round(wobble(64, 8)),
     ammonia: +wobble(11 + stress * 9, 3).toFixed(1),
@@ -62,7 +65,7 @@ export function riskScore(v: Vitals): number {
   const tempF = Math.max(0, (v.temp - 38.8) / 1.8) // fever
   const hrF = Math.max(0, (v.heart - 72) / 30)
   const respF = Math.max(0, (v.resp - 32) / 16)
-  const rumF = Math.max(0, (30 - v.rumination) / 22) // drop in rumination
+  const rumF = Math.max(0, (25.7 - v.rumination) / 15.66) // drop in rumination (PMC9503682)
   const actF = Math.max(0, (55 - v.activity) / 45) // lethargy
   const raw = tempF * 0.34 + hrF * 0.22 + respF * 0.16 + rumF * 0.16 + actF * 0.12
   return Math.round(Math.min(1, raw) * 100)
