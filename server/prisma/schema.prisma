@@ -36,6 +36,7 @@ model Farm {
   animals      Animal[]
   alerts       Alert[]
   devices      Device[]
+  gateways     Gateway[]
   subscription Subscription?
   invoices     Invoice[]
   reports      Report[]
@@ -44,17 +45,17 @@ model Farm {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  name         String
-  email        String   @unique
-  passwordHash String?  // null for pure-OAuth accounts
-  role         Role     @default(farm_owner)
-  avatarUrl    String?
-  provider     String   @default("password") // password | google
-  emailVerified Boolean @default(false)
-  lastLoginAt  DateTime?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  passwordHash  String? // null for pure-OAuth accounts
+  role          Role      @default(farm_owner)
+  avatarUrl     String?
+  provider      String    @default("password") // password | google
+  emailVerified Boolean   @default(false)
+  lastLoginAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   farmId String
   farm   Farm   @relation(fields: [farmId], references: [id], onDelete: Cascade)
@@ -68,13 +69,13 @@ model User {
 }
 
 model RefreshToken {
-  id        String   @id @default(cuid())
-  tokenHash String   @unique
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   revokedAt DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
   userAgent String?
   ip        String?
 
@@ -92,35 +93,37 @@ enum Barn {
   Pasture
 }
 
+/// SCHMF Decision Support Layer, §III-D: Normal, Moderate, High, Critical.
 enum RiskBand {
-  healthy
-  watch
+  normal
+  moderate
   high
+  critical
 }
 
 model Animal {
-  id         String   @id // e.g. "A-2207" (farm-scoped tag)
+  id         String    @id // e.g. "A-2207" (farm-scoped tag)
   farmId     String
-  farm       Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farm       Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
   name       String
   breed      String
   ageMonths  Int
   barn       Barn
-  posX       Float    @default(0) // metres, digital twin
-  posZ       Float    @default(0)
-  stress     Float    @default(0.06) // hidden 0..1 simulation driver
+  posX       Float     @default(0) // metres, digital twin
+  posZ       Float     @default(0)
+  stress     Float     @default(0.06) // hidden 0..1 simulation driver
   vaccinated DateTime?
-  active     Boolean  @default(true)
+  active     Boolean   @default(true)
 
   // denormalised latest reading for fast list/overview queries
-  risk       Int      @default(0)
-  band       RiskBand @default(healthy)
+  risk       Int       @default(0)
+  band       RiskBand  @default(normal)
   lastTemp   Float?
   lastHeart  Int?
   lastSeenAt DateTime?
 
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   vitals    Vitals[]
   alerts    Alert[]
@@ -148,44 +151,137 @@ enum DeviceStatus {
   provisioned
 }
 
-model Device {
-  id         String       @id // e.g. "DEV-A-2200"
-  farmId     String
-  farm       Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  animalId   String?      @unique
-  animal     Animal?      @relation(fields: [animalId], references: [id], onDelete: SetNull)
+/// SCHMF Communication Layer, §III-B. BLE carries a wearable to its collar
+/// node; LoRaWAN carries collar clusters to a farm gateway; the gateway
+/// backhauls over cellular or satellite.
+enum LinkType {
+  ble
+  lorawan
+}
 
-  type       DeviceType   @default(collar)
-  status     DeviceStatus @default(provisioned)
+enum GatewayKind {
+  lorawan
+  cellular
+  satellite
+}
+
+/// A farm gateway — the aggregation point between the LoRaWAN field network and
+/// the cloud. Devices report through one, and its uplink statistics are what
+/// make the store-and-forward behaviour observable instead of assumed.
+model Gateway {
+  id             String       @id // e.g. "GW-GREEN-01"
+  farmId         String
+  farm           Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  name           String
+  kind           GatewayKind  @default(lorawan)
+  /// Backhaul used once packets leave the farm.
+  backhaul       GatewayKind  @default(cellular)
+  status         DeviceStatus @default(provisioned)
+  lat            Float?
+  lon            Float?
+  /// Coverage radius in metres — devices beyond it fall back to store-and-forward.
+  rangeM         Int          @default(4000)
+  packetsIn      Int          @default(0)
+  packetsDropped Int          @default(0)
+  /// Readings currently buffered on devices because this gateway was down.
+  queuedReadings Int          @default(0)
+  lastSeenAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  devices Device[]
+
+  @@index([farmId])
+  @@map("gateways")
+}
+
+model Device {
+  id       String  @id // e.g. "DEV-A-2200"
+  farmId   String
+  farm     Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  animalId String? @unique
+  animal   Animal? @relation(fields: [animalId], references: [id], onDelete: SetNull)
+
+  type   DeviceType   @default(collar)
+  status DeviceStatus @default(provisioned)
+
+  // --- Layer 2 · link state ---
+  gatewayId       String?
+  gateway         Gateway?  @relation(fields: [gatewayId], references: [id], onDelete: SetNull)
+  link            LinkType  @default(lorawan)
+  /// Received signal strength, dBm. LoRaWAN is usable down to about −120.
+  rssi            Int       @default(-75)
+  /// Signal-to-noise ratio, dB.
+  snr             Float     @default(9)
+  /// LoRa spreading factor 7..12 — higher reaches further but costs airtime.
+  spreadingFactor Int       @default(9)
+  /// Readings held on the device because the uplink was unavailable.
+  queueDepth      Int       @default(0)
+  /// Cumulative transmit airtime in ms, for duty-cycle accounting.
+  airtimeMs       Int       @default(0)
+  /// Whether the device runs the preprocessing filters itself (edge computing).
+  edgeProcessing  Boolean   @default(true)
   // SHA-256 of the device API key — plaintext is shown once at provisioning.
-  keyHash    String       @unique
-  firmware   String       @default("1.4.2")
-  battery    Int          @default(100)
-  signal     Int          @default(100)
-  lastSeenAt DateTime?
-  createdAt  DateTime     @default(now())
-  updatedAt  DateTime     @updatedAt
+  keyHash         String    @unique
+  firmware        String    @default("1.4.2")
+  battery         Int       @default(100)
+  signal          Int       @default(100)
+  lastSeenAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([farmId])
   @@map("devices")
 }
 
+/// One multi-sensor sample, with the SCHMF pipeline's outputs alongside it.
+/// Raw channels are stored as transmitted; the preprocessing and intelligence
+/// columns record what each layer made of them, so any alert can be audited
+/// back to the reading that caused it.
 model Vitals {
-  id         BigInt   @id @default(autoincrement())
-  animalId   String
-  animal     Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
-  t          DateTime @default(now())
+  id       BigInt   @id @default(autoincrement())
+  animalId String
+  animal   Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  t        DateTime @default(now())
 
-  temp       Float
-  heart      Int
-  resp       Int
-  rumination Int
-  activity   Int
-  humidity   Int
-  ammonia    Float
-  battery    Int
-  signal     Int
-  risk       Int
+  // --- Layer 1 · physiological ---
+  temp       Float // °C, rumen bolus / ear-tag core temperature
+  heart      Int // bpm
+  hrv        Float @default(68) // ms SDNN, from the PPG inter-beat series
+  resp       Int // breaths/min
+  rumination Int // min/hr
+
+  // --- Layer 1 · behavioural ---
+  activity Int // motion index 0..100
+  feeding  Int    @default(13) // min/hr of jaw activity
+  steps    Int    @default(118)
+  distance Float  @default(92) // m/hr, GPS trajectory length
+  lat      Float?
+  lon      Float?
+
+  // --- Layer 1 · environmental ---
+  ambientTemp Float @default(27)
+  humidity    Int // % RH
+  ammonia     Float // ppm
+  airQuality  Int   @default(48) // AQI 0..500
+
+  // --- Layer 3 · preprocessing trace ---
+  thi      Float  @default(0) // temperature-humidity index
+  imputed  String @default("") // channels reconstructed by the Kalman filter
+  rejected String @default("") // channels dropped by the IQR gate
+
+  // --- Layer 4 · intelligence ---
+  sLstm    Float? // calibrated LSTM-autoencoder anomaly, 0..1
+  sIforest Float? // calibrated Isolation Forest anomaly, 0..1
+  sFused   Float? // α·sLstm + β·sIforest, 0..1
+  clinical Int    @default(0) // deterministic clinical index, 0..100
+
+  // --- Layer 5 · decision ---
+  risk Int // banded score, 0..100
+
+  // --- housekeeping ---
+  battery Int
+  signal  Int
 
   @@index([animalId, t])
   @@map("vitals")
@@ -197,23 +293,26 @@ model Vitals {
 
 enum AlertKind {
   fmd_risk
+  anomaly
   sensor_offline
+  gateway_offline
   geofence
   vet_note
 }
 
 enum Severity {
+  critical
   high
-  watch
+  moderate
   info
 }
 
 model Alert {
-  id       String    @id @default(cuid())
+  id       String  @id @default(cuid())
   farmId   String
-  farm     Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  farm     Farm    @relation(fields: [farmId], references: [id], onDelete: Cascade)
   animalId String?
-  animal   Animal?   @relation(fields: [animalId], references: [id], onDelete: SetNull)
+  animal   Animal? @relation(fields: [animalId], references: [id], onDelete: SetNull)
 
   kind     AlertKind
   severity Severity
@@ -232,12 +331,12 @@ model Alert {
 }
 
 model CaseNote {
-  id       String   @id @default(cuid())
-  animalId String
-  animal   Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
-  authorId String
-  author   User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  body     String
+  id        String   @id @default(cuid())
+  animalId  String
+  animal    Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body      String
   createdAt DateTime @default(now())
 
   @@index([animalId])
@@ -267,17 +366,17 @@ enum SubStatus {
 }
 
 model Subscription {
-  id        String       @id @default(cuid())
-  farmId    String       @unique
-  farm      Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  plan      PlanId       @default(starter)
-  cycle     BillingCycle @default(monthly)
-  status    SubStatus    @default(trialing)
-  seats     Int          @default(2)
-  currentPeriodEnd DateTime?
+  id                String       @id @default(cuid())
+  farmId            String       @unique
+  farm              Farm         @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plan              PlanId       @default(starter)
+  cycle             BillingCycle @default(monthly)
+  status            SubStatus    @default(trialing)
+  seats             Int          @default(2)
+  currentPeriodEnd  DateTime?
   gatewayCustomerId String?
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   @@map("subscriptions")
 }
@@ -289,18 +388,18 @@ enum InvoiceStatus {
 }
 
 model Invoice {
-  id        String        @id @default(cuid())
-  farmId    String
-  farm      Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  number    String        @unique
-  plan      PlanId
-  cycle     BillingCycle
-  amount    Int           // in paise (INR minor units)
-  currency  String        @default("INR")
-  status    InvoiceStatus @default(open)
+  id         String        @id @default(cuid())
+  farmId     String
+  farm       Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  number     String        @unique
+  plan       PlanId
+  cycle      BillingCycle
+  amount     Int // in paise (INR minor units)
+  currency   String        @default("INR")
+  status     InvoiceStatus @default(open)
   gatewayRef String?
-  issuedAt  DateTime      @default(now())
-  paidAt    DateTime?
+  issuedAt   DateTime      @default(now())
+  paidAt     DateTime?
 
   @@index([farmId, issuedAt])
   @@map("invoices")
@@ -319,15 +418,15 @@ enum ReportKind {
 }
 
 model Report {
-  id        String     @id @default(cuid())
-  farmId    String
-  farm      Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
-  kind      ReportKind
-  title     String
+  id          String     @id @default(cuid())
+  farmId      String
+  farm        Farm       @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  kind        ReportKind
+  title       String
   periodStart DateTime
   periodEnd   DateTime
-  payload   Json       // computed metrics snapshot
-  createdAt DateTime   @default(now())
+  payload     Json // computed metrics snapshot
+  createdAt   DateTime   @default(now())
 
   @@index([farmId, createdAt])
   @@map("reports")

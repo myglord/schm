@@ -3,12 +3,21 @@ import { FileBarChart, Download, Plus, Loader2, TrendingUp, ShieldAlert, IndianR
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { cx, inr } from '@/lib/utils'
+import { BAND_THRESHOLDS } from '@/lib/telemetry'
 
 type ReportKind = 'weekly' | 'monthly' | 'health' | 'disease' | 'economic'
 type ReportRow = { id: string; kind: ReportKind; title: string; periodStart: string; periodEnd: string; createdAt: string }
 type ReportFull = ReportRow & {
   payload: {
-    summary: { herdSize: number; avgRisk: number; avgTemp: number | null; highRisk: number; watchRisk: number; alertsInPeriod: number }
+    summary: {
+      herdSize: number
+      avgRisk: number
+      avgTemp: number | null
+      criticalRisk: number
+      highRisk: number
+      moderateRisk: number
+      alertsInPeriod: number
+    }
     disease?: { fmdSuspected: number; isolationRecommended: number; vaccinationDue: number }
     economic?: { currency: string; herdValue: number; estimatedLossAvoided: number; subscriptionRoiMultiple: number }
   }
@@ -167,10 +176,11 @@ function ReportDetail({ report }: { report: ReportFull }) {
       </div>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         <Metric label="Herd size" value={String(s.herdSize)} />
-        <Metric label="Avg FMD risk" value={`${s.avgRisk}/100`} tone={s.avgRisk >= 68 ? 'alert' : s.avgRisk >= 38 ? 'amber' : 'vital'} />
+        <Metric label="Avg FMD risk" value={`${s.avgRisk}/100`} tone={s.avgRisk >= BAND_THRESHOLDS.high ? 'alert' : s.avgRisk >= BAND_THRESHOLDS.moderate ? 'amber' : 'vital'} />
         <Metric label="Avg temp" value={s.avgTemp != null ? `${s.avgTemp}°C` : '—'} />
+        <Metric label="Critical" value={String(s.criticalRisk)} tone="alert" />
         <Metric label="High risk" value={String(s.highRisk)} tone="alert" />
-        <Metric label="Watch" value={String(s.watchRisk)} tone="amber" />
+        <Metric label="Moderate" value={String(s.moderateRisk)} tone="amber" />
         <Metric label="Alerts in period" value={String(s.alertsInPeriod)} />
       </div>
 

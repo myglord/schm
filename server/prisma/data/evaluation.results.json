@@ -1,0 +1,394 @@
+{
+  "generatedAt": "2026-08-20T13:40:54.554Z",
+  "model": "schmf-2026-08-20",
+  "cohort": {
+    "animals": 200,
+    "infected": 100,
+    "horizonEpochs": 336,
+    "seed": 90210,
+    "scoredEpochs": 61600
+  },
+  "protocol": {
+    "alertThreshold": 44,
+    "bandThresholds": {
+      "normal": 0,
+      "moderate": 31,
+      "high": 44,
+      "critical": 56
+    },
+    "fusion": {
+      "alpha": 0.3,
+      "beta": 0.7
+    },
+    "sustainAlpha": 0.12,
+    "warmupEpochs": 29,
+    "detectionRule": "An infected animal counts as detected only if the sustained fused risk reaches the alert threshold AT OR BEFORE clinical onset. Alerts after clinical signs appear are scored as misses.",
+    "epochMeaning": "One epoch = one simulated hour."
+  },
+  "preprocessing": {
+    "channelsImputedPerEpoch": 0.179,
+    "outliersRejectedPerEpoch": 0.0636,
+    "heatStressEpochShare": 0.711
+  },
+  "results": [
+    {
+      "name": "SCHMF fused",
+      "note": "alpha=0.3 LSTM autoencoder + beta=0.7 Isolation Forest — the proposed model, weights from npm run calibrate",
+      "threshold": 44,
+      "accuracy": 0.985,
+      "precision": 0.9802,
+      "recall": 0.99,
+      "f1": 0.9851,
+      "confusion": {
+        "tp": 99,
+        "fp": 2,
+        "tn": 98,
+        "fn": 1
+      },
+      "detectionDelay": {
+        "meanLeadHours": 14.8,
+        "medianLeadHours": 10,
+        "p10LeadHours": 3,
+        "p90LeadHours": 19.2,
+        "withinPaperWindow": 0,
+        "atLeast48h": 0.0202,
+        "atLeast72h": 0.0202,
+        "detected": 99
+      },
+      "leadByBand": {
+        "moderate": {
+          "detected": 100,
+          "medianLeadHours": 23,
+          "meanLeadHours": 43.5,
+          "atLeast48h": 0.17,
+          "falseAlarmPerAnimal": 0.35
+        },
+        "high": {
+          "detected": 99,
+          "medianLeadHours": 10,
+          "meanLeadHours": 14.8,
+          "atLeast48h": 0.0202,
+          "falseAlarmPerAnimal": 0.02
+        },
+        "critical": {
+          "detected": 58,
+          "medianLeadHours": 3.5,
+          "meanLeadHours": 4.2,
+          "atLeast48h": 0,
+          "falseAlarmPerAnimal": 0
+        }
+      },
+      "falseAlarm": {
+        "perAnimal": 0.02,
+        "per100AnimalDays": 0.78,
+        "healthyAnimalDays": 1283.3,
+        "alarmingEpochs": 10
+      }
+    },
+    {
+      "name": "LSTM-AE only",
+      "note": "ablation: sequence reconstruction alone",
+      "threshold": 44,
+      "accuracy": 0.81,
+      "precision": 0.7246,
+      "recall": 1,
+      "f1": 0.8403,
+      "confusion": {
+        "tp": 100,
+        "fp": 38,
+        "tn": 62,
+        "fn": 0
+      },
+      "detectionDelay": {
+        "meanLeadHours": 39.6,
+        "medianLeadHours": 11,
+        "p10LeadHours": 5,
+        "p90LeadHours": 152,
+        "withinPaperWindow": 0.04,
+        "atLeast48h": 0.19,
+        "atLeast72h": 0.15,
+        "detected": 100
+      },
+      "leadByBand": {
+        "moderate": {
+          "detected": 100,
+          "medianLeadHours": 26,
+          "meanLeadHours": 65.3,
+          "atLeast48h": 0.38,
+          "falseAlarmPerAnimal": 0.68
+        },
+        "high": {
+          "detected": 100,
+          "medianLeadHours": 11,
+          "meanLeadHours": 39.6,
+          "atLeast48h": 0.19,
+          "falseAlarmPerAnimal": 0.38
+        },
+        "critical": {
+          "detected": 94,
+          "medianLeadHours": 6,
+          "meanLeadHours": 25.3,
+          "atLeast48h": 0.1064,
+          "falseAlarmPerAnimal": 0.26
+        }
+      },
+      "falseAlarm": {
+        "perAnimal": 0.38,
+        "per100AnimalDays": 45.04,
+        "healthyAnimalDays": 1283.3,
+        "alarmingEpochs": 578
+      }
+    },
+    {
+      "name": "iForest only",
+      "note": "ablation: point-wise novelty alone",
+      "threshold": 44,
+      "accuracy": 0.925,
+      "precision": 0.9775,
+      "recall": 0.87,
+      "f1": 0.9206,
+      "confusion": {
+        "tp": 87,
+        "fp": 2,
+        "tn": 98,
+        "fn": 13
+      },
+      "detectionDelay": {
+        "meanLeadHours": 12.7,
+        "medianLeadHours": 12,
+        "p10LeadHours": 2,
+        "p90LeadHours": 23.8,
+        "withinPaperWindow": 0,
+        "atLeast48h": 0,
+        "atLeast72h": 0,
+        "detected": 87
+      },
+      "leadByBand": {
+        "moderate": {
+          "detected": 100,
+          "medianLeadHours": 27,
+          "meanLeadHours": 52.8,
+          "atLeast48h": 0.29,
+          "falseAlarmPerAnimal": 0.35
+        },
+        "high": {
+          "detected": 87,
+          "medianLeadHours": 12,
+          "meanLeadHours": 12.7,
+          "atLeast48h": 0,
+          "falseAlarmPerAnimal": 0.02
+        },
+        "critical": {
+          "detected": 18,
+          "medianLeadHours": 3.5,
+          "meanLeadHours": 5.2,
+          "atLeast48h": 0,
+          "falseAlarmPerAnimal": 0
+        }
+      },
+      "falseAlarm": {
+        "perAnimal": 0.02,
+        "per100AnimalDays": 0.47,
+        "healthyAnimalDays": 1283.3,
+        "alarmingEpochs": 6
+      }
+    },
+    {
+      "name": "clinical index",
+      "note": "baseline: the deterministic threshold-based risk score, no learning",
+      "threshold": 44,
+      "accuracy": 0.515,
+      "precision": 1,
+      "recall": 0.03,
+      "f1": 0.0583,
+      "confusion": {
+        "tp": 3,
+        "fp": 0,
+        "tn": 100,
+        "fn": 97
+      },
+      "detectionDelay": {
+        "meanLeadHours": 7,
+        "medianLeadHours": 7,
+        "p10LeadHours": 1.4,
+        "p90LeadHours": 12.6,
+        "withinPaperWindow": 0,
+        "atLeast48h": 0,
+        "atLeast72h": 0,
+        "detected": 3
+      },
+      "leadByBand": {
+        "moderate": {
+          "detected": 44,
+          "medianLeadHours": 8.5,
+          "meanLeadHours": 21.8,
+          "atLeast48h": 0.0909,
+          "falseAlarmPerAnimal": 0.05
+        },
+        "high": {
+          "detected": 3,
+          "medianLeadHours": 7,
+          "meanLeadHours": 7,
+          "atLeast48h": 0,
+          "falseAlarmPerAnimal": 0
+        },
+        "critical": {
+          "detected": 0,
+          "medianLeadHours": 0,
+          "meanLeadHours": 0,
+          "atLeast48h": 0,
+          "falseAlarmPerAnimal": 0
+        }
+      },
+      "falseAlarm": {
+        "perAnimal": 0,
+        "per100AnimalDays": 0,
+        "healthyAnimalDays": 1283.3,
+        "alarmingEpochs": 0
+      }
+    }
+  ],
+  "sweep": [
+    {
+      "threshold": 20,
+      "recall": 1,
+      "precision": 0.5291,
+      "f1": 0.692,
+      "falseAlarmPerAnimal": 0.89,
+      "medianLeadHours": 96
+    },
+    {
+      "threshold": 25,
+      "recall": 1,
+      "precision": 0.5882,
+      "f1": 0.7407,
+      "falseAlarmPerAnimal": 0.7,
+      "medianLeadHours": 40
+    },
+    {
+      "threshold": 30,
+      "recall": 1,
+      "precision": 0.7042,
+      "f1": 0.8264,
+      "falseAlarmPerAnimal": 0.42,
+      "medianLeadHours": 25
+    },
+    {
+      "threshold": 35,
+      "recall": 1,
+      "precision": 0.8621,
+      "f1": 0.9259,
+      "falseAlarmPerAnimal": 0.16,
+      "medianLeadHours": 17.5
+    },
+    {
+      "threshold": 40,
+      "recall": 0.99,
+      "precision": 0.9519,
+      "f1": 0.9706,
+      "falseAlarmPerAnimal": 0.05,
+      "medianLeadHours": 13
+    },
+    {
+      "threshold": 45,
+      "recall": 0.97,
+      "precision": 0.9798,
+      "f1": 0.9749,
+      "falseAlarmPerAnimal": 0.02,
+      "medianLeadHours": 9
+    },
+    {
+      "threshold": 50,
+      "recall": 0.86,
+      "precision": 1,
+      "f1": 0.9247,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 6
+    },
+    {
+      "threshold": 55,
+      "recall": 0.61,
+      "precision": 1,
+      "f1": 0.7578,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 4
+    },
+    {
+      "threshold": 60,
+      "recall": 0.29,
+      "precision": 1,
+      "f1": 0.4496,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 2
+    },
+    {
+      "threshold": 65,
+      "recall": 0.02,
+      "precision": 1,
+      "f1": 0.0392,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 3
+    },
+    {
+      "threshold": 70,
+      "recall": 0,
+      "precision": 0,
+      "f1": 0,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 0
+    },
+    {
+      "threshold": 75,
+      "recall": 0,
+      "precision": 0,
+      "f1": 0,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 0
+    },
+    {
+      "threshold": 80,
+      "recall": 0,
+      "precision": 0,
+      "f1": 0,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 0
+    },
+    {
+      "threshold": 85,
+      "recall": 0,
+      "precision": 0,
+      "f1": 0,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 0
+    },
+    {
+      "threshold": 90,
+      "recall": 0,
+      "precision": 0,
+      "f1": 0,
+      "falseAlarmPerAnimal": 0,
+      "medianLeadHours": 0
+    }
+  ],
+  "compensationAblation": {
+    "measuredOn": "clinical risk index, healthy animals only",
+    "rationale": "The learned detectors were trained on compensated features, so scoring them without compensation would confound the ablation with distribution shift. The clinical index is analytic and identical in both arms.",
+    "thiRiskCorrelation": {
+      "withCompensation": -0.151,
+      "withoutCompensation": 0.3417
+    },
+    "meanRiskHeatStress": {
+      "withCompensation": 13.28,
+      "withoutCompensation": 21.05
+    },
+    "meanRiskNeutral": {
+      "withCompensation": 16.37,
+      "withoutCompensation": 17.01
+    },
+    "weatherInducedInflation": {
+      "withCompensation": -3.09,
+      "withoutCompensation": 4.04
+    }
+  },
+  "caveat": "SIMULATION RESULTS. The FMD trajectory is generated from literature-parameterised physiology because no public dataset of FMD-labelled cattle vitals exists (see src/domain/fmd.ts). These figures measure recovery of a known signature under realistic noise, dropout, sensor faults and weather — they are NOT a clinical validation of FMD detection."
+}

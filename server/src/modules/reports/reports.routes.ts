@@ -53,19 +53,23 @@ reportsRouter.post(
     const periodEnd = new Date()
     const periodStart = new Date(Date.now() - days * 864e5)
 
-    const [animals, alerts, agg, highCount, watchCount] = await Promise.all([
+    const [animals, alerts, agg, criticalCount, highCount, moderateCount] = await Promise.all([
       prisma.animal.count({ where: { farmId, active: true } }),
       prisma.alert.count({ where: { farmId, createdAt: { gte: periodStart } } }),
       prisma.animal.aggregate({ where: { farmId, active: true }, _avg: { risk: true, lastTemp: true } }),
+      prisma.animal.count({ where: { farmId, active: true, band: 'critical' } }),
       prisma.animal.count({ where: { farmId, active: true, band: 'high' } }),
-      prisma.animal.count({ where: { farmId, active: true, band: 'watch' } }),
+      prisma.animal.count({ where: { farmId, active: true, band: 'moderate' } }),
     ])
 
     const avgRisk = Math.round(agg._avg.risk ?? 0)
 
     // Economic model: value protected by early detection (illustrative ₹).
     const valuePerAnimal = 45000 // ₹ per head
-    const fmdMortalityAvoided = highCount * 0.15 // heads likely saved by early isolation
+    // Critical animals carry the same avoided-loss weighting as high ones: both
+    // are cases early isolation could have caught.
+    const actionable = criticalCount + highCount
+    const fmdMortalityAvoided = actionable * 0.15 // heads likely saved by early isolation
     const economicValue = Math.round(fmdMortalityAvoided * valuePerAnimal)
 
     const payload = {
@@ -73,13 +77,14 @@ reportsRouter.post(
         herdSize: animals,
         avgRisk,
         avgTemp: agg._avg.lastTemp ? +agg._avg.lastTemp.toFixed(2) : null,
+        criticalRisk: criticalCount,
         highRisk: highCount,
-        watchRisk: watchCount,
+        moderateRisk: moderateCount,
         alertsInPeriod: alerts,
       },
       disease:
         kind === 'disease' || kind === 'health'
-          ? { fmdSuspected: highCount, isolationRecommended: highCount, vaccinationDue: Math.round(animals * 0.12) }
+          ? { fmdSuspected: actionable, isolationRecommended: criticalCount, vaccinationDue: Math.round(animals * 0.12) }
           : undefined,
       economic:
         kind === 'economic'

@@ -16,7 +16,8 @@ import { writeFileSync } from 'node:fs'
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { PrismaClient, type Prisma } from '@prisma/client'
-import { sampleVitals, riskScore, riskBand, seeded } from '../src/domain/telemetry.js'
+import { sampleVitals, riskScore, riskBand, seeded, thi } from '../src/domain/telemetry.js'
+import { AIRTIME_MS_BY_SF } from '../src/modules/gateways/gateways.routes.js'
 
 const prisma = new PrismaClient()
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -90,7 +91,33 @@ function severityRank(disease: string): number {
 async function main() {
   const cows = loadCows()
   // Interleave: a few sick cases up front, then the rest, for a realistic mix.
-  cows.sort((a, b) => severityRank(b.disease) - severityRank(a.disease))
+  // Compose a REALISTIC herd rather than the sickest 48 rows in the file.
+  //
+  // Sorting sick-first made the demo open on a herd where most animals were
+  // already red, which is neither what a farm looks like nor what the detector
+  // is for — and it poisoned the simulator, which adopts every high-stress
+  // animal into a mid-course infection. A dairy under FMD surveillance is
+  // mostly well: a stratified draw gives a handful of active cases, a watch
+  // list, and a healthy majority, which is the population the false-alarm rate
+  // is actually defined over.
+  const stratified = (() => {
+    const byRank = [3, 2, 1, 0].map((rank) => cows.filter((c) => severityRank(c.disease) === rank))
+    const quota = [2, 4, 8, 34] // FMD · other high · mid · healthy, of 48
+    const picked: CsvCow[] = []
+    quota.forEach((n, k) => {
+      const pool = byRank[k]
+      for (let i = 0; i < n; i++) if (pool.length) picked.push(pool[i % pool.length])
+    })
+    // Interleave so the herd list is not sorted by severity.
+    const pick = seeded(31)
+    for (let i = picked.length - 1; i > 0; i--) {
+      const j = Math.floor(pick() * (i + 1))
+      ;[picked[i], picked[j]] = [picked[j], picked[i]]
+    }
+    return picked
+  })()
+  cows.length = 0
+  cows.push(...stratified)
   console.log(`Loaded ${cows.length} real cattle rows from the public dataset.`)
 
   const passwordHash = await bcrypt.hash('demo123', 10)
@@ -190,28 +217,66 @@ async function main() {
           create: {
             temp: vitals.temp,
             heart: vitals.heart,
+            hrv: vitals.hrv,
             resp: vitals.resp,
             rumination: vitals.rumination,
             activity: vitals.activity,
+            feeding: vitals.feeding,
+            steps: vitals.steps,
+            distance: vitals.distance,
+            lat: vitals.lat,
+            lon: vitals.lon,
+            ambientTemp: vitals.ambientTemp,
             humidity: vitals.humidity,
             ammonia: vitals.ammonia,
+            airQuality: vitals.airQuality,
+            thi: +thi(vitals.ambientTemp, vitals.humidity).toFixed(2),
+            // The Intelligence Layer columns stay null on the seed row: it is a
+            // single reading, and the sequence model needs a history it does not
+            // have yet. Writing a plausible-looking score here would be a lie the
+            // console could not distinguish from a real one.
+            clinical: risk,
+            risk,
             battery: vitals.battery,
             signal: vitals.signal,
-            risk,
           },
         },
       },
     })
 
-    if (band === 'high') highRiskAnimals.push({ id, name, disease: cow.disease, risk, vitals })
+    if (band === 'high' || band === 'critical') highRiskAnimals.push({ id, name, disease: cow.disease, risk, vitals })
   }
-  console.log(`Seeded ${herdSize} animals (${highRiskAnimals.length} high-risk from real disease labels).`)
+  console.log(`Seeded ${herdSize} animals (${highRiskAnimals.length} at high/critical risk from real disease labels).`)
 
-  // --- IoT devices: one sensor collar per animal -----------------------------
+  // --- Communication layer: gateways ----------------------------------------
+  // Two gateways so the network page shows a real topology, and so taking one
+  // down in the fleet simulator strands a genuine subset of the herd rather
+  // than the whole farm.
   await prisma.device.deleteMany({ where: { farmId: farm.id } })
+  await prisma.gateway.deleteMany({ where: { farmId: farm.id } })
+  const gateways = [
+    { id: 'GW-GREEN-01', name: 'Barn block gateway', lat: 12.9716, lon: 77.5946, rangeM: 3000 },
+    { id: 'GW-GREEN-02', name: 'Pasture gateway', lat: 12.9748, lon: 77.6012, rangeM: 6000 },
+  ]
+  for (const g of gateways) {
+    await prisma.gateway.create({
+      data: {
+        ...g,
+        farmId: farm.id,
+        kind: 'lorawan',
+        // The barn gateway has fibre; the pasture one backhauls over satellite,
+        // which is the realistic split for a farm with outlying grazing.
+        backhaul: g.id === 'GW-GREEN-02' ? 'satellite' : 'cellular',
+        status: 'online',
+        lastSeenAt: new Date(),
+      },
+    })
+  }
+  console.log(`Provisioned ${gateways.length} LoRaWAN gateways.`)
+
   const seededAnimals = await prisma.animal.findMany({
     where: { farmId: farm.id },
-    select: { id: true },
+    select: { id: true, barn: true },
     orderBy: { id: 'asc' },
   })
   const deviceKeys: Array<{ deviceId: string; animalId: string; key: string }> = []
@@ -219,6 +284,11 @@ async function main() {
     // Deterministic key so re-seeds keep the simulator working without edits.
     const key = 'dev_' + sha256(`schm-device-${a.id}`).slice(0, 40)
     const deviceId = `DEV-${a.id}`
+    // Animals in the barns talk to the barn gateway; pastured animals reach the
+    // pasture gateway, further out, so they need a higher spreading factor —
+    // more range, more airtime, less duty-cycle headroom.
+    const onPasture = a.barn === 'Pasture'
+    const spreadingFactor = onPasture ? 10 : 8
     await prisma.device.create({
       data: {
         id: deviceId,
@@ -226,17 +296,34 @@ async function main() {
         animalId: a.id,
         type: 'collar',
         status: 'provisioned',
+        gatewayId: onPasture ? 'GW-GREEN-02' : 'GW-GREEN-01',
+        link: 'lorawan',
+        rssi: onPasture ? -104 : -78,
+        snr: onPasture ? 2.5 : 9.5,
+        spreadingFactor,
+        queueDepth: 0,
+        airtimeMs: 0,
+        edgeProcessing: true,
         keyHash: sha256(key),
         firmware: '1.4.2',
         battery: 100,
-        signal: 98,
+        signal: onPasture ? 74 : 98,
       },
     })
     deviceKeys.push({ deviceId, animalId: a.id, key })
   }
   writeFileSync(
     join(__dirname, 'data', 'devices.keys.json'),
-    JSON.stringify({ ingestUrl: 'http://localhost:4000/api/v1/ingest/telemetry', devices: deviceKeys }, null, 2),
+    JSON.stringify(
+      {
+        ingestUrl: 'http://localhost:4000/api/v1/ingest/telemetry',
+        batchUrl: 'http://localhost:4000/api/v1/ingest/telemetry/batch',
+        airtimeMsBySpreadingFactor: AIRTIME_MS_BY_SF,
+        devices: deviceKeys,
+      },
+      null,
+      2,
+    ),
   )
   console.log(`Provisioned ${deviceKeys.length} IoT collar devices → prisma/data/devices.keys.json`)
 
@@ -245,7 +332,7 @@ async function main() {
     farmId: farm.id,
     animalId: a.id,
     kind: 'fmd_risk',
-    severity: a.risk >= 68 ? 'high' : 'watch',
+    severity: a.risk >= 82 ? 'critical' : 'high',
     title: /Foot and Mouth/i.test(a.disease) ? 'FMD prodrome signature' : 'Elevated disease risk',
     body: `${a.name} (${a.id}): dataset flag "${a.disease}" · risk ${a.risk}, temp ${a.vitals.temp}°C, rumination ${a.vitals.rumination} min/hr.`,
     read: false,

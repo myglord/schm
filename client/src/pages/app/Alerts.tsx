@@ -1,20 +1,22 @@
 import { Link } from 'react-router-dom'
-import { Siren, WifiOff, MapPinOff, Stethoscope, Check } from 'lucide-react'
+import { Activity, Check, MapPinOff, RadioTower, Siren, Stethoscope, WifiOff } from 'lucide-react'
 import { useHerd } from '@/store/herd'
 import { cx } from '@/lib/utils'
 
-const KIND_ICON = {
+import { SEVERITY_META } from '@/lib/telemetry'
+import type { Alert } from '@/store/herd'
+
+const KIND_ICON: Record<Alert['kind'], typeof Siren> = {
   fmd_risk: Siren,
+  // An anomaly alert is the Isolation Forest saying "this animal is unlike any
+  // healthy one" without the FMD fever signature — a different question for the
+  // vet, so it gets its own icon rather than borrowing the FMD siren.
+  anomaly: Activity,
   sensor_offline: WifiOff,
+  gateway_offline: RadioTower,
   geofence: MapPinOff,
   vet_note: Stethoscope,
-} as const
-
-const SEV = {
-  high: { ring: 'border-alert/40', dot: 'bg-alert', text: 'text-alert' },
-  watch: { ring: 'border-amber/40', dot: 'bg-amber', text: 'text-amber' },
-  info: { ring: 'border-line', dot: 'bg-signal', text: 'text-signal' },
-} as const
+}
 
 export default function Alerts() {
   const alerts = useHerd((s) => s.alerts)
@@ -44,7 +46,7 @@ export default function Alerts() {
       <div className="space-y-2.5">
         {alerts.map((a) => {
           const Icon = KIND_ICON[a.kind]
-          const sev = SEV[a.severity]
+          const sev = SEVERITY_META[a.severity]
           return (
             <div
               key={a.id}

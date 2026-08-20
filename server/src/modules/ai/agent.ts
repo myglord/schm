@@ -24,28 +24,40 @@ export type AgentResult = {
 
 const rupees = (paiseOrRupees: number) => '₹' + Math.round(paiseOrRupees).toLocaleString('en-IN')
 
+/** Widen a stored vitals row into the full multi-sensor reading. */
 function toVitals(r: {
-  t: Date; temp: number; heart: number; resp: number; rumination: number
-  activity: number; humidity: number; ammonia: number; battery: number; signal: number
+  t: Date; temp: number; heart: number; hrv: number; resp: number; rumination: number
+  activity: number; feeding: number; steps: number; distance: number
+  lat: number | null; lon: number | null
+  ambientTemp: number; humidity: number; ammonia: number; airQuality: number
+  battery: number; signal: number
 }): Vitals {
   return {
-    t: r.t.getTime(), temp: r.temp, heart: r.heart, resp: r.resp, rumination: r.rumination,
-    activity: r.activity, humidity: r.humidity, ammonia: r.ammonia, battery: r.battery, signal: r.signal,
+    t: r.t.getTime(),
+    temp: r.temp, heart: r.heart, hrv: r.hrv, resp: r.resp, rumination: r.rumination,
+    activity: r.activity, feeding: r.feeding, steps: r.steps, distance: r.distance,
+    lat: r.lat ?? 0, lon: r.lon ?? 0,
+    ambientTemp: r.ambientTemp, humidity: r.humidity, ammonia: r.ammonia, airQuality: r.airQuality,
+    battery: r.battery, signal: r.signal,
   }
 }
 
 // --- Tools (read-only, farm-scoped) ----------------------------------------
 
 async function herdSummary(farmId: string) {
-  const [size, high, watch, healthy, agg] = await Promise.all([
+  const [size, critical, high, moderate, normal, agg] = await Promise.all([
     prisma.animal.count({ where: { farmId, active: true } }),
+    prisma.animal.count({ where: { farmId, active: true, band: 'critical' } }),
     prisma.animal.count({ where: { farmId, active: true, band: 'high' } }),
-    prisma.animal.count({ where: { farmId, active: true, band: 'watch' } }),
-    prisma.animal.count({ where: { farmId, active: true, band: 'healthy' } }),
+    prisma.animal.count({ where: { farmId, active: true, band: 'moderate' } }),
+    prisma.animal.count({ where: { farmId, active: true, band: 'normal' } }),
     prisma.animal.aggregate({ where: { farmId, active: true }, _avg: { risk: true, lastTemp: true, lastHeart: true } }),
   ])
   return {
-    size, high, watch, healthy,
+    size, critical, high, moderate, normal,
+    // Kept for callers that phrase things as "needs attention": critical and
+    // high are both vet-actionable, moderate is watch-list.
+    needsAttention: critical + high,
     avgRisk: Math.round(agg._avg.risk ?? 0),
     avgTemp: agg._avg.lastTemp ? +agg._avg.lastTemp.toFixed(2) : null,
     avgHeart: agg._avg.lastHeart ? Math.round(agg._avg.lastHeart) : null,
@@ -97,17 +109,20 @@ async function forecast(farmId: string, animalId: string) {
 }
 
 async function alertsSummary(farmId: string) {
-  const [high, watch, unread, recent] = await Promise.all([
+  const [critical, high, moderate, unread, recent] = await Promise.all([
+    prisma.alert.count({ where: { farmId, severity: 'critical' } }),
     prisma.alert.count({ where: { farmId, severity: 'high' } }),
-    prisma.alert.count({ where: { farmId, severity: 'watch' } }),
+    prisma.alert.count({ where: { farmId, severity: 'moderate' } }),
     prisma.alert.count({ where: { farmId, read: false } }),
     prisma.alert.findMany({ where: { farmId }, orderBy: { createdAt: 'desc' }, take: 3, select: { title: true, body: true } }),
   ])
-  return { high, watch, unread, recent }
+  return { critical, high, moderate, unread, recent }
 }
 
 async function economicImpact(farmId: string) {
-  const high = await prisma.animal.count({ where: { farmId, active: true, band: 'high' } })
+  const high = await prisma.animal.count({
+    where: { farmId, active: true, band: { in: ['high', 'critical'] } },
+  })
   const size = await prisma.animal.count({ where: { farmId, active: true } })
   const valuePerAnimal = 45000
   const lossAvoided = Math.round(high * 0.15 * valuePerAnimal)
@@ -186,7 +201,7 @@ export async function runAgent(farmId: string, messages: AgentTurn[]): Promise<A
     tools.push({ tool: 'alerts_summary' })
     const a = await alertsSummary(farmId)
     data.alerts = a
-    parts.push(`There are **${a.unread}** unread alerts (${a.high} high-severity, ${a.watch} watch).` + (a.recent[0] ? ` Most recent: “${a.recent[0].title}”.` : ''))
+    parts.push(`There are **${a.unread}** unread alerts (${a.critical} critical, ${a.high} high, ${a.moderate} moderate).` + (a.recent[0] ? ` Most recent: “${a.recent[0].title}”.` : ''))
   }
 
   // Economics
@@ -207,7 +222,7 @@ export async function runAgent(farmId: string, messages: AgentTurn[]): Promise<A
     data.topRisk = top
     if (parts.length === 0 || wants('summary', 'overview', 'herd', 'status', 'how')) {
       parts.unshift(
-        `The herd has **${summary.size}** active animals — **${summary.high} high**, **${summary.watch} watch**, **${summary.healthy} healthy**. ` +
+        `The herd has **${summary.size}** active animals — **${summary.critical} critical**, **${summary.high} high**, **${summary.moderate} moderate**, **${summary.normal} normal**. ` +
         `Average FMD risk is **${summary.avgRisk}/100**${summary.avgTemp ? `, average temperature ${summary.avgTemp}°C` : ''}.`,
       )
     }

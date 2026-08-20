@@ -12,12 +12,9 @@ import {
 import { Thermometer, HeartPulse, Activity, Siren, ArrowUpRight } from 'lucide-react'
 import { useHerd } from '@/store/herd'
 import { cx } from '@/lib/utils'
+import { BAND_META, BANDS } from '@/lib/telemetry'
 
-const BAND_TONE = {
-  healthy: 'text-vital',
-  watch: 'text-amber',
-  high: 'text-alert',
-} as const
+
 
 function fmtTime(t: number) {
   return new Date(t).toLocaleTimeString('en-IN', { minute: '2-digit', second: '2-digit' })
@@ -37,9 +34,10 @@ export default function Overview() {
   const alerts = useHerd((s) => s.alerts)
 
   const counts = {
-    healthy: animals.filter((a) => a.band === 'healthy').length,
-    watch: animals.filter((a) => a.band === 'watch').length,
+    normal: animals.filter((a) => a.band === 'normal').length,
+    moderate: animals.filter((a) => a.band === 'moderate').length,
     high: animals.filter((a) => a.band === 'high').length,
+    critical: animals.filter((a) => a.band === 'critical').length,
   }
   const latest = trend[trend.length - 1]
   const highRisk = [...animals].sort((a, b) => b.risk - a.risk).slice(0, 5)
@@ -51,19 +49,25 @@ export default function Overview() {
         <div>
           <p className="eyebrow mb-2">Farm overview</p>
           <h1 className="font-display text-2xl font-semibold text-bone">
-            {animals.length} animals under watch
+            {animals.length} animals under surveillance
           </h1>
         </div>
-        <div className="flex gap-2 font-mono text-[11px]">
-          <span className="rounded-full border border-vital/30 bg-vital/10 px-3 py-1.5 text-vital">
-            {counts.healthy} healthy
-          </span>
-          <span className="rounded-full border border-amber/30 bg-amber/10 px-3 py-1.5 text-amber">
-            {counts.watch} watch
-          </span>
-          <span className="rounded-full border border-alert/30 bg-alert/10 px-3 py-1.5 text-alert">
-            {counts.high} high risk
-          </span>
+        <div className="flex flex-wrap gap-2 font-mono text-[11px]">
+          {/* Worst band first — the number that decides what you do today. */}
+          {[...BANDS].reverse().map((b) => (
+            <span
+              key={b}
+              className={cx(
+                'rounded-full border px-3 py-1.5',
+                BAND_META[b].border,
+                BAND_META[b].bg,
+                BAND_META[b].text,
+                counts[b] === 0 && 'opacity-45',
+              )}
+            >
+              {counts[b]} {BAND_META[b].label.toLowerCase()}
+            </span>
+          ))}
         </div>
       </div>
 
@@ -176,7 +180,7 @@ export default function Overview() {
                 <span
                   className={cx(
                     'font-display text-xl font-semibold tabular-nums',
-                    BAND_TONE[a.band],
+                    BAND_META[a.band].text,
                   )}
                 >
                   {a.risk}

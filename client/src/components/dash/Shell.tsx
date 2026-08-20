@@ -1,24 +1,12 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, Navigate, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import {
-  LayoutGrid,
-  Beef,
-  Siren,
-  Boxes,
-  BrainCircuit,
-  FileBarChart,
-  CreditCard,
-  Settings,
-  Bell,
-  LogOut,
-  ShieldCheck,
-  X,
-} from 'lucide-react'
+import { Beef, Bell, Boxes, BrainCircuit, CreditCard, FileBarChart, LayoutGrid, LogOut, RadioTower, Settings, ShieldCheck, Siren, X } from 'lucide-react'
 import { useAuth } from '@/store/auth'
 import { useHerd, startLiveSync, stopLiveSync } from '@/store/herd'
 import { can, ROLE_LABELS } from '@/lib/roles'
 import { cx } from '@/lib/utils'
+import { SEVERITY_META } from '@/lib/telemetry'
 import { Logo } from '@/components/layout/Nav'
 
 const NAV = [
@@ -26,6 +14,7 @@ const NAV = [
   { to: '/dashboard/animals', surface: 'animals', label: 'Animals', icon: Beef },
   { to: '/dashboard/alerts', surface: 'alerts', label: 'Alerts', icon: Siren },
   { to: '/dashboard/twin', surface: 'twin', label: 'Digital Twin', icon: Boxes },
+  { to: '/dashboard/network', surface: 'network', label: 'Network', icon: RadioTower },
   { to: '/dashboard/ai', surface: 'ai', label: 'AI Lab', icon: BrainCircuit },
   { to: '/dashboard/reports', surface: 'reports', label: 'Reports', icon: FileBarChart },
   { to: '/dashboard/billing', surface: 'billing', label: 'Billing', icon: CreditCard },
@@ -197,12 +186,7 @@ function AlertRow({ id }: { id: string }) {
   const alert = useHerd((s) => s.alerts.find((a) => a.id === id))
   const markRead = useHerd((s) => s.markRead)
   if (!alert) return null
-  const toneRing =
-    alert.severity === 'high'
-      ? 'border-alert/40'
-      : alert.severity === 'watch'
-        ? 'border-amber/40'
-        : 'border-line'
+  const toneRing = SEVERITY_META[alert.severity].ring
   return (
     <button
       onClick={() => markRead(alert.id)}

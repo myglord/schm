@@ -15,11 +15,13 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 /** Console surfaces a role is allowed to open. */
 export const PERMISSIONS: Record<Role, string[]> = {
-  super_admin: ['overview', 'animals', 'alerts', 'twin', 'ai', 'reports', 'billing', 'settings', 'admin'],
-  farm_owner: ['overview', 'animals', 'alerts', 'twin', 'ai', 'reports', 'billing', 'settings'],
-  veterinarian: ['overview', 'animals', 'alerts', 'twin', 'ai', 'reports', 'settings'],
-  farm_staff: ['overview', 'animals', 'alerts', 'settings'],
-  researcher: ['overview', 'animals', 'twin', 'ai', 'reports', 'settings'],
+  super_admin: ['overview', 'animals', 'alerts', 'twin', 'network', 'ai', 'reports', 'billing', 'settings', 'admin'],
+  farm_owner: ['overview', 'animals', 'alerts', 'twin', 'network', 'ai', 'reports', 'billing', 'settings'],
+  veterinarian: ['overview', 'animals', 'alerts', 'twin', 'network', 'ai', 'reports', 'settings'],
+  // Staff fit collars and swap batteries, so the network page is squarely their
+  // job even though the modelling surfaces are not.
+  farm_staff: ['overview', 'animals', 'alerts', 'network', 'settings'],
+  researcher: ['overview', 'animals', 'twin', 'network', 'ai', 'reports', 'settings'],
 }
 
 export const can = (role: Role, surface: string) =>

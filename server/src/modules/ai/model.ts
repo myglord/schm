@@ -1,7 +1,19 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import type { Vitals } from '../../domain/telemetry.js'
+/**
+ * The supervised per-reading classifier only ever reads four channels, so it
+ * takes exactly those rather than a whole `Vitals`. That keeps it callable from
+ * the ingestion path (which holds preprocessed values, not a raw reading) and
+ * from `/ai/predict` (which may be handed a partial reading) without either
+ * caller having to fabricate channels the model does not use.
+ */
+export type ClassifierInput = {
+  temp: number
+  heart: number
+  resp: number
+  rumination: number
+}
 
 /**
  * FMD / disease-risk classifier.
@@ -56,7 +68,7 @@ export function reloadModel() {
   cached = undefined
 }
 
-export function extractFeatures(v: Vitals): number[] {
+export function extractFeatures(v: ClassifierInput): number[] {
   return [v.temp, v.heart, v.resp, v.rumination]
 }
 
@@ -86,7 +98,7 @@ export type Classification = {
  */
 const HEURISTIC_BASELINE = { temp: 38.5, heart: 65, resp: 25, rumination: 20 }
 
-function heuristic(v: Vitals): number {
+function heuristic(v: ClassifierInput): number {
   const z =
     -3.5866 +
     3.2366 * (v.temp - HEURISTIC_BASELINE.temp) +
@@ -96,7 +108,7 @@ function heuristic(v: Vitals): number {
   return sigmoid(z)
 }
 
-export function classifyReading(v: Vitals): Classification {
+export function classifyReading(v: ClassifierInput): Classification {
   const w = loadWeights()
   if (!w) {
     const p = heuristic(v)
@@ -127,7 +139,7 @@ export function classifyReading(v: Vitals): Classification {
  * explanation): weight × standardised feature value. Positive pushes toward
  * "at_risk". Returns contributions sorted by magnitude.
  */
-export function explain(v: Vitals) {
+export function explain(v: ClassifierInput) {
   const w = loadWeights()
   const feats = extractFeatures(v)
   if (!w) {
@@ -150,7 +162,7 @@ export function explain(v: Vitals) {
  * training distribution (an Isolation-Forest-style novelty proxy). >~2 is
  * unusual, >~4 is a strong outlier.
  */
-export function anomalyScore(v: Vitals): number {
+export function anomalyScore(v: ClassifierInput): number {
   const w = loadWeights()
   const feats = extractFeatures(v)
   if (!w) return 0

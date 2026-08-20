@@ -3,16 +3,18 @@ import { useFrame } from '@react-three/fiber'
 import { Billboard, Text } from '@react-three/drei'
 import * as THREE from 'three'
 import type { Animal } from '@/store/herd'
+import { BAND_META } from '@/lib/telemetry'
 
-const BAND_COLOR: Record<string, string> = {
-  healthy: '#26E0A6',
-  watch: '#FFB454',
-  high: '#FF5C4E',
-}
+/**
+ * Emissive strength per band. Escalating glow, so a critical animal reads as
+ * different from a high one across a crowded pasture, not merely redder.
+ */
+const EMISSIVE = { normal: 0.15, moderate: 0.4, high: 0.8, critical: 1.15 } as const
 
 /**
  * Low-poly cow built from a handful of boxes so a whole herd stays at 60fps.
- * Colour + emissive intensity encode the risk band; high-risk animals pulse.
+ * Colour + emissive intensity encode the risk band; high and critical animals
+ * pulse, with critical pulsing faster.
  */
 export default function Cow3D({
   animal,
@@ -25,17 +27,21 @@ export default function Cow3D({
 }) {
   const group = useRef<THREE.Group>(null)
   const [hovered, setHovered] = useState(false)
-  const color = BAND_COLOR[animal.band]
-  const emissive = animal.band === 'high' ? 0.9 : animal.band === 'watch' ? 0.4 : 0.15
+  const color = BAND_META[animal.band].hex
+  const emissive = EMISSIVE[animal.band]
 
   useFrame((state) => {
     if (!group.current) return
     // graze toward the store position
     group.current.position.x += (animal.pos.x - group.current.position.x) * 0.02
     group.current.position.z += (animal.pos.z - group.current.position.z) * 0.02
-    if (animal.band === 'high') {
-      const p = (Math.sin(state.clock.elapsedTime * 4) + 1) / 2
-      group.current.position.y = 0.02 + p * 0.06
+    if (animal.band === 'high' || animal.band === 'critical') {
+      // Critical pulses faster and higher — urgency you can read from across
+      // the scene without hunting for the colour.
+      const rate = animal.band === 'critical' ? 6.5 : 4
+      const lift = animal.band === 'critical' ? 0.1 : 0.06
+      const p = (Math.sin(state.clock.elapsedTime * rate) + 1) / 2
+      group.current.position.y = 0.02 + p * lift
     }
   })
 

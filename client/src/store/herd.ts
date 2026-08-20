@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { sampleVitals, riskScore, riskBand, type Vitals, type RiskBand } from '@/lib/telemetry'
+import { sampleVitals, riskScore, riskBand, type AlertSeverity, type Vitals, type RiskBand } from '@/lib/telemetry'
 import { seeded, clamp } from '@/lib/utils'
 import { api, openLiveSocket } from '@/lib/api'
 
@@ -22,12 +22,12 @@ export type Animal = {
 export type Alert = {
   id: string
   animalId: string
-  kind: 'fmd_risk' | 'sensor_offline' | 'geofence' | 'vet_note'
+  kind: 'fmd_risk' | 'anomaly' | 'sensor_offline' | 'gateway_offline' | 'geofence' | 'vet_note'
   title: string
   body: string
   ts: number
   read: boolean
-  severity: 'high' | 'watch' | 'info'
+  severity: AlertSeverity
 }
 
 const NAMES = [
@@ -102,10 +102,10 @@ export const useHerd = create<HerdState>((set, get) => ({
       animalId: 'A-2223',
       kind: 'fmd_risk',
       title: 'Rising risk score',
-      body: 'Kalindi (A-2223) crossed the watch threshold. Vet review queued.',
+      body: 'Kalindi (A-2223) crossed the moderate threshold. Watch through the next milking.',
       ts: Date.now() - 1000 * 60 * 118,
       read: false,
-      severity: 'watch',
+      severity: 'moderate',
     },
     {
       id: 'al-seed-3',

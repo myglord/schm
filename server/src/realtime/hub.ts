@@ -7,8 +7,10 @@ import type { WebSocket } from 'ws'
 export type LiveEvent =
   | { type: 'vitals'; farmId: string; animalId: string; risk: number; band: string; vitals: unknown }
   | { type: 'alert'; farmId: string; alert: unknown }
+  | { type: 'notification'; farmId: string; notification: unknown }
   | { type: 'trend'; farmId: string; point: unknown }
   | { type: 'device'; farmId: string; deviceId: string; status: string; battery: number }
+  | { type: 'gateway'; farmId: string; gatewayId: string; status: string; queued: number }
   | { type: 'hello'; ts: number }
 
 type Client = { ws: WebSocket; farmId: string; isAdmin: boolean }

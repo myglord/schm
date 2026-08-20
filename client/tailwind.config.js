@@ -19,8 +19,15 @@ export default {
           soft: '#7BF0CE',
         },
         alert: {
-          DEFAULT: '#FF5C4E', // FMD risk / danger biosignal
+          DEFAULT: '#FF5C4E', // high band — vet review
           soft: '#FF8C82',
+        },
+        // Critical needs to be unmistakably NOT "high". Pushing it to crimson
+        // rather than a deeper orange keeps the two separable at a glance in a
+        // list, on the 3D twin, and for red-weak viewers.
+        danger: {
+          DEFAULT: '#FF2D6F',
+          soft: '#FF749B',
         },
         amber: '#FFB454',
         bone: '#E9F1F4',

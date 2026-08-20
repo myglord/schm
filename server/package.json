@@ -3,10 +3,10 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "SCHM backend — AI + IoT cattle health monitoring API (REST + WebSocket)",
+  "description": "SCHM backend \u2014 AI + IoT cattle health monitoring API (REST + WebSocket)",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json && node -e \"require('fs').existsSync('src/modules/ai/model.weights.json') && require('fs').copyFileSync('src/modules/ai/model.weights.json','dist/src/modules/ai/model.weights.json')\"",
+    "build": "tsc -p tsconfig.json && node -e \"const fs=require('fs');for (const f of ['model.weights.json','schmf.model.json']) {const src='src/modules/ai/'+f; if (fs.existsSync(src)) fs.copyFileSync(src,'dist/src/modules/ai/'+f);}\"",
     "start": "node dist/src/index.js",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
@@ -16,8 +16,13 @@
     "prisma:studio": "prisma studio",
     "seed": "tsx prisma/seed.ts",
     "devices": "tsx scripts/device-simulator.ts",
-    "train": "tsx scripts/train.ts",
-    "setup": "npm run db:up && npm run prisma:generate && prisma migrate deploy && npm run seed"
+    "train": "npm run train:classifier && npm run train:schmf && npm run calibrate",
+    "setup": "npm run db:up && npm run prisma:generate && prisma migrate deploy && npm run seed",
+    "train:classifier": "tsx scripts/train.ts",
+    "train:schmf": "tsx scripts/train-schmf.ts",
+    "calibrate": "tsx scripts/calibrate-thresholds.ts",
+    "evaluate": "tsx scripts/evaluate.ts",
+    "validate:real": "tsx scripts/validate-real.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

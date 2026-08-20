@@ -15,7 +15,7 @@ export const animalsRouter = Router()
 animalsRouter.use(requireAuth, requireSurface('animals'))
 
 const listQuery = z.object({
-  band: z.enum(['healthy', 'watch', 'high']).optional(),
+  band: z.enum(['normal', 'moderate', 'high', 'critical']).optional(),
   barn: z.enum(['Barn A', 'Barn B', 'Pasture']).optional(),
   search: z.string().trim().optional(),
   take: z.coerce.number().int().min(1).max(500).default(200),
@@ -65,11 +65,12 @@ animalsRouter.get(
   '/summary',
   asyncHandler(async (req, res) => {
     const farmId = scopedFarmId(req)
-    const [total, high, watch, healthy, agg] = await Promise.all([
+    const [total, critical, high, moderate, normal, agg] = await Promise.all([
       prisma.animal.count({ where: { farmId, active: true } }),
+      prisma.animal.count({ where: { farmId, active: true, band: 'critical' } }),
       prisma.animal.count({ where: { farmId, active: true, band: 'high' } }),
-      prisma.animal.count({ where: { farmId, active: true, band: 'watch' } }),
-      prisma.animal.count({ where: { farmId, active: true, band: 'healthy' } }),
+      prisma.animal.count({ where: { farmId, active: true, band: 'moderate' } }),
+      prisma.animal.count({ where: { farmId, active: true, band: 'normal' } }),
       prisma.animal.aggregate({
         where: { farmId, active: true },
         _avg: { risk: true, lastTemp: true, lastHeart: true },
@@ -77,7 +78,7 @@ animalsRouter.get(
     ])
     res.json({
       total,
-      bands: { high, watch, healthy },
+      bands: { normal, moderate, high, critical },
       avgRisk: Math.round(agg._avg.risk ?? 0),
       avgTemp: agg._avg.lastTemp ? +agg._avg.lastTemp.toFixed(2) : null,
       avgHeart: agg._avg.lastHeart ? Math.round(agg._avg.lastHeart) : null,

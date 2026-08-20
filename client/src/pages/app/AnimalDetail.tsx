@@ -20,12 +20,8 @@ import {
 } from 'lucide-react'
 import { useHerd } from '@/store/herd'
 import { cx } from '@/lib/utils'
+import { BAND_META } from '@/lib/telemetry'
 
-const BAND_TONE = {
-  healthy: { text: 'text-vital', ring: 'ring-vital/30', bg: 'bg-vital/10', label: 'Healthy' },
-  watch: { text: 'text-amber', ring: 'ring-amber/30', bg: 'bg-amber/10', label: 'Watch' },
-  high: { text: 'text-alert', ring: 'ring-alert/30', bg: 'bg-alert/10', label: 'High risk' },
-} as const
 
 const tooltipStyle = {
   background: '#0E1826',
@@ -50,7 +46,7 @@ export default function AnimalDetail() {
     )
   }
 
-  const tone = BAND_TONE[animal.band]
+  const tone = BAND_META[animal.band]
   const v = animal.vitals
   const series = animal.history.map((h, i) => ({
     i,

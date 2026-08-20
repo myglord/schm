@@ -16,6 +16,7 @@ import Reports from '@/pages/app/Reports'
 import Billing from '@/pages/app/Billing'
 import Settings from '@/pages/app/Settings'
 import Admin from '@/pages/app/Admin'
+import Network from '@/pages/app/Network'
 import Pricing from '@/pages/Pricing'
 import VitalWave from '@/components/viz/VitalWave'
 
@@ -75,6 +76,7 @@ export default function App() {
               </Suspense>
             }
           />
+          <Route path="network" element={<Network />} />
           <Route path="ai" element={<AILab />} />
           <Route path="reports" element={<Reports />} />
           <Route path="billing" element={<Billing />} />

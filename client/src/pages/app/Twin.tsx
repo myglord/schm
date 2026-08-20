@@ -5,12 +5,9 @@ import { X, ArrowUpRight, Thermometer, HeartPulse, Activity, Wind } from 'lucide
 import FarmScene from '@/components/twin/FarmScene'
 import { useHerd, startLiveSync } from '@/store/herd'
 import { cx } from '@/lib/utils'
+import { BAND_META, BANDS, type RiskBand } from '@/lib/telemetry'
 
-const BAND = {
-  healthy: { text: 'text-vital', bg: 'bg-vital/10', dot: '#26E0A6', label: 'Healthy' },
-  watch: { text: 'text-amber', bg: 'bg-amber/10', dot: '#FFB454', label: 'Watch' },
-  high: { text: 'text-alert', bg: 'bg-alert/10', dot: '#FF5C4E', label: 'High risk' },
-} as const
+
 
 export default function Twin() {
   const animals = useHerd((s) => s.animals)
@@ -21,11 +18,9 @@ export default function Twin() {
     startLiveSync()
   }, [])
 
-  const counts = {
-    healthy: animals.filter((a) => a.band === 'healthy').length,
-    watch: animals.filter((a) => a.band === 'watch').length,
-    high: animals.filter((a) => a.band === 'high').length,
-  }
+  const counts = Object.fromEntries(
+    BANDS.map((b) => [b, animals.filter((a) => a.band === b).length]),
+  ) as Record<RiskBand, number>
 
   return (
     <div className="space-y-4">
@@ -37,13 +32,13 @@ export default function Twin() {
           </h1>
         </div>
         <div className="flex gap-2 font-mono text-[11px]">
-          {(['healthy', 'watch', 'high'] as const).map((b) => (
+          {BANDS.map((b) => (
             <span
               key={b}
               className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-muted"
             >
-              <span className="h-2 w-2 rounded-full" style={{ background: BAND[b].dot }} />
-              {counts[b]} {BAND[b].label.toLowerCase()}
+              <span className="h-2 w-2 rounded-full" style={{ background: BAND_META[b].hex }} />
+              {counts[b]} {BAND_META[b].label.toLowerCase()}
             </span>
           ))}
         </div>
@@ -85,11 +80,11 @@ export default function Twin() {
                 </button>
               </div>
 
-              <div className={cx('mt-4 flex items-center justify-between rounded-xl p-3', BAND[selected.band].bg)}>
+              <div className={cx('mt-4 flex items-center justify-between rounded-xl p-3', BAND_META[selected.band].bg)}>
                 <span className="font-mono text-[10px] uppercase tracking-wide text-muted">
                   FMD risk
                 </span>
-                <span className={cx('font-display text-2xl font-semibold', BAND[selected.band].text)}>
+                <span className={cx('font-display text-2xl font-semibold', BAND_META[selected.band].text)}>
                   {selected.risk}
                 </span>
               </div>

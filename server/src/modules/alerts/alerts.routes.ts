@@ -15,7 +15,7 @@ alertsRouter.get(
   validate({
     query: z.object({
       unread: z.coerce.boolean().optional(),
-      severity: z.enum(['high', 'watch', 'info']).optional(),
+      severity: z.enum(['critical', 'high', 'moderate', 'info']).optional(),
       take: z.coerce.number().int().min(1).max(200).default(60),
     }),
   }),

@@ -3,6 +3,10 @@ import { BrainCircuit, Sparkles, Send, Cpu, Gauge, FlaskConical, User } from 'lu
 import { api } from '@/lib/api'
 import { useApi } from '@/lib/useApi'
 import { cx } from '@/lib/utils'
+import { BAND_META, type RiskBand } from '@/lib/telemetry'
+import Architecture from '@/components/schmf/Architecture'
+import Evaluation from '@/components/schmf/Evaluation'
+import PipelineTrace from '@/components/schmf/PipelineTrace'
 
 type ModelInfo = {
   model: {
@@ -20,9 +24,11 @@ type Contribution = { feature: string; value: number; contribution: number }
 type Prediction = {
   classification: { label: string; probability: number; source: string; modelVersion: string }
   anomaly: number
-  heuristicRisk: number
-  band: string
+  clinicalRisk: number
+  band: RiskBand
+  environment: { thi: number; heatStress: number; note: string }
   explanation: { source: string; baseline: number; contributions: Contribution[] }
+  intelligenceLayer: { available: boolean; reason: string }
 }
 
 type AgentMsg = { role: 'user' | 'assistant'; content: string }
@@ -35,25 +41,73 @@ const FEATURE_META: Record<string, { label: string; min: number; max: number; st
   rumination: { label: 'Rumination', min: 0, max: 55, step: 1, unit: 'min/hr' },
 }
 
+type Tab = 'framework' | 'evaluation' | 'trace' | 'sandbox'
+
+const TABS: Array<{ id: Tab; label: string; blurb: string }> = [
+  { id: 'framework', label: 'Framework', blurb: 'The five layers, live from the server' },
+  { id: 'evaluation', label: 'Evaluation', blurb: 'Detection delay and false-alarm rate' },
+  { id: 'trace', label: 'Pipeline trace', blurb: 'Audit one animal end to end' },
+  { id: 'sandbox', label: 'Sandbox & copilot', blurb: 'What-if scoring and the herd agent' },
+]
+
 export default function AILab() {
   const { data: model } = useApi<ModelInfo>('/ai/model')
+  const { data: herd } = useApi<{ animals: Array<{ id: string; risk: number }> }>('/animals')
+  const [tab, setTab] = useState<Tab>('framework')
+
+  // Offer the highest-risk animals first in the trace picker — those are the
+  // ones whose score someone will actually want to interrogate.
+  const traceIds = (herd?.animals ?? [])
+    .slice()
+    .sort((a, b) => b.risk - a.risk)
+    .map((a) => a.id)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <p className="eyebrow mb-2">AI Lab</p>
-        <h1 className="font-display text-2xl font-semibold text-bone">Model intelligence & herd copilot</h1>
+        <h1 className="font-display text-2xl font-semibold text-bone">
+          Smart Cattle Health Monitoring Framework
+        </h1>
         <p className="mt-1 max-w-2xl text-sm text-muted">
-          The FMD classifier, its live explanations, and an agent that reasons over your real herd data.
+          A multi-sensor, five-layer pipeline for preclinical foot-and-mouth disease surveillance — the
+          architecture, what it measured on unseen animals, and the evidence behind any single alert.
         </p>
       </div>
 
-      <ModelCard info={model?.model} />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Sandbox />
-        <Copilot />
+      <div className="flex flex-wrap gap-1.5 border-b border-line pb-3">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            title={t.blurb}
+            className={cx(
+              'rounded-xl px-3.5 py-2 text-sm transition-colors',
+              tab === t.id ? 'bg-signal/12 text-signal' : 'text-muted hover:text-bone',
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
+
+      {tab === 'framework' && (
+        <div className="space-y-4">
+          <Architecture />
+          <ModelCard info={model?.model} />
+        </div>
+      )}
+
+      {tab === 'evaluation' && <Evaluation />}
+
+      {tab === 'trace' && <PipelineTrace animalIds={traceIds} />}
+
+      {tab === 'sandbox' && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Sandbox />
+          <Copilot />
+        </div>
+      )}
     </div>
   )
 }

@@ -2,21 +2,15 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Search } from 'lucide-react'
 import { useHerd } from '@/store/herd'
-import type { RiskBand } from '@/lib/telemetry'
+import { BAND_META, BANDS, type RiskBand } from '@/lib/telemetry'
 import { cx } from '@/lib/utils'
 
+// Worst first: the reason to open this page is almost always to find the
+// animals that need attention, not to browse the healthy ones.
 const FILTERS: Array<{ id: RiskBand | 'all'; label: string }> = [
   { id: 'all', label: 'All' },
-  { id: 'high', label: 'High risk' },
-  { id: 'watch', label: 'Watch' },
-  { id: 'healthy', label: 'Healthy' },
+  ...[...BANDS].reverse().map((b) => ({ id: b, label: BAND_META[b].label })),
 ]
-
-const BAND_CHIP = {
-  healthy: 'bg-vital/10 text-vital border-vital/30',
-  watch: 'bg-amber/10 text-amber border-amber/30',
-  high: 'bg-alert/10 text-alert border-alert/30',
-} as const
 
 export default function Animals() {
   const animals = useHerd((s) => s.animals)
@@ -105,7 +99,9 @@ export default function Animals() {
                 <span
                   className={cx(
                     'rounded-full border px-2.5 py-1 font-mono text-[11px] tabular-nums',
-                    BAND_CHIP[a.band],
+                    BAND_META[a.band].bg,
+                    BAND_META[a.band].text,
+                    BAND_META[a.band].border,
                   )}
                 >
                   {a.risk}
